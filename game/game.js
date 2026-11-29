@@ -136,6 +136,7 @@ function resize(){appW=app.clientWidth;appH=app.clientHeight;
  renderer.domElement.style.width='100%';renderer.domElement.style.height='100%';
  if(camera){camera.aspect=appW/appH;camera.updateProjectionMatrix();}}
 function newScene(fogFar,fogNear){scene=new THREE.Scene();
+ camera=new THREE.PerspectiveCamera(75,appW/appH,0.05,60);camera.rotation.order='YXZ';
  scene.fog=new THREE.Fog(0x000000,fogNear==null?0.4:fogNear,fogFar);
  scene.add(new THREE.AmbientLight(0x141210));
  flash=new THREE.SpotLight(0xffe9c0,0,9,0.62,0.55,1.2);flash.visible=false;
@@ -362,10 +363,10 @@ function stockInter(){inters=[];
  for(let i=0;i<props.boxList.length;i++){if(props.boxTaken[i])continue;const b=props.boxList[i];
   addInter(b.position.x,b.position.z,1.25,'ВЗЯТЬ КОРОБКУ',()=>{G.carried=i;props.boxTaken[i]=true;b.visible=false;
    noiseSfx(0.08,0.2,600);msg('коробка в руках. неси к зоне у входа.',3);stockInter();});}
- if(G.carried!=null){for(let zi=0;zi<props.zones.length;zi++){if(props.zoneDone[zi])continue;const z1=props.zones[zi];
+ if(G.carried!=null){for(let zi=0;zi<props.zones.length;zi++){const z1=props.zones[zi];
   addInter(z1.position.x,z1.position.z,1.3,'ПОСТАВИТЬ КОРОБКУ',()=>{placeBox(zi);},()=>G.carried!=null);}}
  if(G.boxes>=12)addInter(props.reg.position.x,props.reg.position.z,1.3,'СЕСТЬ ЗА КАССУ',()=>sitRegister());}
-function placeBox(zi){const i=G.carried;G.carried=null;props.zoneDone[zi]=true;props.boxTaken[i]=true;
+function placeBox(zi){const i=G.carried;G.carried=null;props.boxTaken[i]=true;
  const b=props.boxList[i];b.visible=true;
  b.position.set(props.zones[zi].position.x+(Math.random()-0.5)*0.4,0.3+G.boxes*0.02,1.4);
  G.boxes++;noiseSfx(0.1,0.25,400);G.fear+=3;stockInter();
