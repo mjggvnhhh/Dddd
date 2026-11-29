@@ -1,7 +1,7 @@
 'use strict';
 /* ============ dom ============ */
 const $=id=>document.getElementById(id);
-const app=$('app'),msgEl=$('msg'),actBtn=$('actBtn'),calmBtn=$('calmBtn'),crouchBtn=$('crouchBtn'),
+const app=$('app'),msgEl=$('msg'),btnsEl=$('btns'),actBtn=$('actBtn'),calmBtn=$('calmBtn'),crouchBtn=$('crouchBtn'),
 holdBtn=$('holdBtn'),overlay=$('overlay'),ovText=$('overlayText'),ovCanvas=$('ovCanvas'),ovBtn=$('ovBtn'),
 fadeEl=$('fade'),endEl=$('end'),pulseVal=$('pulseVal'),ecgC=$('ecgC'),breathTxt=$('breathTxt'),
 peepFrame=$('peepFrame'),joyEl=$('joy'),knob=$('joyKnob'),lookEl=$('look'),titleEl=$('title');
