@@ -493,8 +493,14 @@ function animate(){requestAnimationFrame(animate);
  else renderer.render(scene,camera);}
 
 /* ============ boot ============ */
-initThree();
-buildApartment();buildPeep();
-camera.position.set(0,1.55,1.5);camera.rotation.order='YXZ';
-$('startBtn').onclick=()=>{audio();titleEl.style.display='none';startPart1();};
+let bootOK=true,bootErr=null;
+if(typeof THREE==='undefined'){bootOK=false;bootErr=new Error('Three.js не загрузился — обнови страницу');}
+else{try{initThree();buildApartment();buildPeep();
+ camera.position.set(0,1.55,1.5);camera.rotation.order='YXZ';}
+ catch(e){bootOK=false;bootErr=e;}}
+$('startBtn').onclick=()=>{audio();
+ if(!bootOK){const p=titleEl.querySelector('p');
+  if(p)p.textContent='ОШИБКА ЗАПУСКА: '+(bootErr&&bootErr.message?bootErr.message:'неизвестно');
+  return;}
+ titleEl.style.display='none';startPart1();};
 animate();
