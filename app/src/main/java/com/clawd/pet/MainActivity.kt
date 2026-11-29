@@ -48,7 +48,7 @@ class MainActivity : Activity() {
         }
 
         fun header(text: String, size: Float): TextView = TextView(this).apply {
-            text = text
+            this.text = text
             textSize = size
             setTypeface(typeface, Typeface.BOLD)
         }

@@ -602,7 +602,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
             return
         }
         if (roll < 0.38) {
-            val distance = (rnd.nextDouble() * dpF(120) + dpF(40)) * (if (rnd.nextBoolean()) 1 else -1)
+            val distance = (rnd.nextFloat() * dpF(120) + dpF(40)) * (if (rnd.nextBoolean()) 1 else -1)
             val target = (x + distance).coerceIn(minX, maxX)
             if (abs(target - x) > dpF(12)) {
                 walkTarget = target
@@ -728,7 +728,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
             say("dizzy")
             val bc = boundsCache
             if (bc != null) {
-                val dist = (rnd.nextDouble() * dpF(40) + dpF(30)) * (if (rnd.nextBoolean()) 1 else -1)
+                val dist = (rnd.nextFloat() * dpF(40) + dpF(30)) * (if (rnd.nextBoolean()) 1 else -1)
                 walkTarget = (x + dist).coerceIn(bc[0], bc[1])
                 if (abs(walkTarget - x) > dpF(12)) state = "walk"
             }
@@ -783,7 +783,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
     }
 
     private fun peekX(width: Float, units: Int): Float =
-        if (peekSide > 0) width - units * unit else units * unit - petW
+        if (peekSide > 0) width - units * unit else (units * unit - petW).toFloat()
 
     private fun startPeek(t: Double, side: Int) {
         state = "peek"
@@ -1098,7 +1098,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
         haptic(3)
         say("poop")
         look = -side
-        val target = (x - side * (rnd.nextDouble() * dpF(40) + dpF(40))).coerceIn(minX, maxX)
+        val target = (x - side * (rnd.nextFloat() * dpF(40) + dpF(40))).coerceIn(minX, maxX)
         if (abs(target - x) > dpF(12)) {
             walkTarget = target
             state = "walk"
@@ -1258,9 +1258,10 @@ class PetController(private val service: PetService, private val prefs: SharedPr
                 arms = "up"
             }
         }
-        if (t < exprUntil && expr != null && st != "sleep") {
-            eyes = expr
-            if (expr == "happy") blush = true
+        val currentExpr = expr
+        if (t < exprUntil && currentExpr != null && st != "sleep") {
+            eyes = currentExpr
+            if (currentExpr == "happy") blush = true
         }
         if (t < squashUntil && squash == 0) squash = 1
         if (eyes == "open" && (st == "idle" || st == "walk" || st == "peek" || st == "hang") && t < blinkUntil) {
