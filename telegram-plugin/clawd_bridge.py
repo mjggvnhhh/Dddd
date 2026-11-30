@@ -13,7 +13,7 @@ ACTION_TG_EVENT = "com.clawd.pet.BRIDGE_TG_EVENT"
 APP_PACKAGE = "com.clawd.pet"
 
 
-class _AppEventReceiver(dynamic_proxy(BroadcastReceiver)):
+class _AppEventReceiver(BroadcastReceiver):
     def __init__(self, bridge):
         super().__init__()
         self._bridge = bridge

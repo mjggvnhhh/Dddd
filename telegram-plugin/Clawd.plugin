@@ -48,7 +48,7 @@ __description__ = (
     "Умеет связываться с отдельным приложением Clawd: питомцы видят события друг друга."
 )
 __author__ = "@itskotovski"
-__version__ = "1.7"
+__version__ = "1.8"
 __icon__ = "msg_emoji_cat"
 
 GRID_W = 18
@@ -268,7 +268,7 @@ class NewMessagesDelegate(dynamic_proxy(NotificationCenter.NotificationCenterDel
             log(f"[{__id__}] notification error: {e}")
 
 
-class AppEventReceiver(dynamic_proxy(BroadcastReceiver)):
+class AppEventReceiver(BroadcastReceiver):
     def __init__(self, bridge):
         super().__init__()
         self._bridge = bridge
