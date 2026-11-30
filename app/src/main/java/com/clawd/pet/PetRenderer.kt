@@ -132,6 +132,12 @@ object PetRenderer {
             top += 1; bottom += 1
         }
 
+        if (key.legs != "dangle" && key.legs != "tuck") {
+            val shadow = 0x40000000.toInt()
+            px(left - 1, bottom + 1, right + 1, bottom + 2, shadow)
+            px(left, bottom + 2, right, bottom + 3, shadow)
+        }
+
         val heights = when (key.legs) {
             "stand" -> intArrayOf(2, 2, 2, 2)
             "walk1" -> intArrayOf(1, 2, 1, 2)
@@ -174,6 +180,17 @@ object PetRenderer {
         arm(1, rightArm)
 
         px(left, top, right, bottom, bodyColor)
+
+        val dark = mixColor(bodyColor, 0xFF000000.toInt(), 0.18f)
+        val darker = mixColor(bodyColor, 0xFF000000.toInt(), 0.30f)
+        val edge = mixColor(bodyColor, 0xFF000000.toInt(), 0.12f)
+        val light = mixColor(bodyColor, 0xFFFFFFFF.toInt(), 0.22f)
+        val soft = mixColor(bodyColor, 0xFFFFFFFF.toInt(), 0.10f)
+        px(left, bottom - 2, right, bottom, dark)
+        px(left, bottom - 1, right, bottom, darker)
+        px(right - 1, top, right, bottom, edge)
+        px(left + 1, top, left + 5, top + 1, light)
+        px(left, top, left + 1, bottom, soft)
 
         val ey = top + 2
         val eyePositions = arrayOf(
