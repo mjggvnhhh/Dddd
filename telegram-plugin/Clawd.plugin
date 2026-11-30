@@ -49,7 +49,7 @@ __description__ = (
     "Умеет связываться с отдельным приложением Clawd: питомцы видят события друг друга."
 )
 __author__ = "@itskotovski"
-__version__ = "1.9"
+__version__ = "1.10"
 __icon__ = "msg_emoji_cat"
 
 GRID_W = 18
@@ -480,6 +480,24 @@ class ClawdPetPlugin(BasePlugin):
             self._paused = False
             run_on_ui_thread(lambda: self._start(greet=False))
 
+    def _bridge_test(self):
+        try:
+            context = self._current_activity()
+            if context is None:
+                self._say("Связь: Telegram не активен, открой чат", force=True)
+                return
+            bundle = context.getContentResolver().call(Uri.parse(BRIDGE_URI), "poll", None, None)
+            if bundle is not None:
+                events = bundle.getStringArray("events")
+                count = len(events) if events else 0
+                self._say("Связь есть! Очередь: {} соб.".format(count), force=True)
+                for event in events or []:
+                    self._bridge._on_app_event(str(event))
+            else:
+                self._say("Приложение не отвечает — поставь новый APK", force=True)
+        except Exception as e:
+            self._say("Нет связи: {}".format(e), force=True)
+
     def create_settings(self) -> List[Any]:
         pets = int(self.get_setting("pets_count", 0) or 0)
         eaten = int(self.get_setting("eaten_count", 0) or 0)
@@ -609,6 +627,13 @@ class ClawdPetPlugin(BasePlugin):
                 text="Вернуть съеденное",
                 icon="msg_reset",
                 on_click=lambda _view=None: run_on_ui_thread(self._give_back),
+            ),
+            Text(
+                text="Проверить связь с приложением",
+                subtext="Питомец скажет в облачке, видит ли он приложение",
+                icon="msg_stats",
+                accent=True,
+                on_click=lambda _view=None: run_on_ui_thread(self._bridge_test),
             ),
             Text(
                 text="Погладили",
