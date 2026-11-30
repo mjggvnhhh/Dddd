@@ -48,7 +48,7 @@ __description__ = (
     "Умеет связываться с отдельным приложением Clawd: питомцы видят события друг друга."
 )
 __author__ = "@itskotovski"
-__version__ = "1.6"
+__version__ = "1.7"
 __icon__ = "msg_emoji_cat"
 
 GRID_W = 18
@@ -920,11 +920,6 @@ class ClawdPetPlugin(BasePlugin):
             top += 1
             bottom += 1
 
-        if legs not in ("dangle", "tuck"):
-            shadow = 0x40000000
-            px(left - 1, bottom + 1, right + 1, bottom + 2, shadow)
-            px(left, bottom + 2, right, bottom + 3, shadow)
-
         heights = {
             "stand": (2, 2, 2, 2),
             "walk1": (1, 2, 1, 2),
@@ -964,14 +959,12 @@ class ClawdPetPlugin(BasePlugin):
 
         px(left, top, right, bottom, body_color)
 
-        dark = mix_color(body_color, 0xFF000000, 0.18)
-        darker = mix_color(body_color, 0xFF000000, 0.30)
         edge = mix_color(body_color, 0xFF000000, 0.12)
+        corner = mix_color(body_color, 0xFF000000, 0.22)
         light = mix_color(body_color, 0xFFFFFFFF, 0.22)
         soft = mix_color(body_color, 0xFFFFFFFF, 0.10)
-        px(left, bottom - 2, right, bottom, dark)
-        px(left, bottom - 1, right, bottom, darker)
         px(right - 1, top, right, bottom, edge)
+        px(right - 2, bottom - 2, right, bottom, corner)
         px(left + 1, top, left + 5, top + 1, light)
         px(left, top, left + 1, bottom, soft)
 
