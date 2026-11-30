@@ -1,78 +1,56 @@
 import random
 import time
 
-from java import dynamic_proxy
-
-from android.content import BroadcastReceiver, Intent, IntentFilter
+from android.content import Intent
+from android.net import Uri
 
 from android_utils import log, run_on_ui_thread
 
-ACTION_APP_EVENT = "com.clawd.pet.BRIDGE_APP_EVENT"
 ACTION_TG_EVENT = "com.clawd.pet.BRIDGE_TG_EVENT"
 
 APP_PACKAGE = "com.clawd.pet"
-
-
-class _AppEventReceiver(BroadcastReceiver):
-    def __init__(self, bridge):
-        super().__init__()
-        self._bridge = bridge
-
-    def onReceive(self, context, intent):
-        try:
-            if intent is None or intent.getAction() != ACTION_APP_EVENT:
-                return
-            event = str(intent.getStringExtra("event") or "")
-            if event:
-                self._bridge._on_app_event(event)
-        except Exception as e:
-            log("[clawd_bridge] receive error: {}".format(e))
+BRIDGE_URI = "content://com.clawd.pet.bridge"
 
 
 class ClawdBridge(object):
     """Мост между плагином Clawd в Telegram и приложением Clawd (com.clawd.pet).
 
-    Плагин -> приложение: события Telegram (новое сообщение, твой ответ, чат).
+    Плагин -> приложение: события Telegram (новое сообщение, твой ответ, чат)
+    через broadcast BRIDGE_TG_EVENT (приложение принимает через TgBridge).
+
     Приложение -> плагин: события оверлей-питомца (тап, прыжок, поглаживание,
-    бросок, висение, тряска, танец, какашка) — плагинный Clawd повторяет реакцию.
+    бросок, висение, тряска, танец, какашка) плагин забирает опросом
+    ContentProvider приложения (content://com.clawd.pet.bridge, method "poll").
     """
 
     def __init__(self, plugin):
         self._plugin = plugin
-        self._receiver = None
+        self._next_poll = 0.0
         self._last_events = {}
 
     def start(self):
-        if self._receiver is not None:
-            return
-        self._receiver = _AppEventReceiver(self)
-
-        def _register():
-            try:
-                context = self._plugin._current_activity()
-                if context is None:
-                    return
-                context.registerReceiver(self._receiver, IntentFilter(ACTION_APP_EVENT))
-            except Exception as e:
-                log("[clawd_bridge] register error: {}".format(e))
-
-        run_on_ui_thread(_register)
+        pass
 
     def stop(self):
-        receiver = self._receiver
-        self._receiver = None
-        if receiver is None:
+        self._next_poll = 0.0
+
+    def poll(self, now):
+        if now < self._next_poll:
             return
-
-        def _unregister():
-            try:
-                context = self._plugin._current_activity()
-                if context is not None:
-                    context.unregisterReceiver(receiver)
-            except Exception as e:
-                log("[clawd_bridge] unregister error: {}".format(e))
-
-        run_on_ui_thread(_unregister)
+        self._next_poll = now + 0.4
+        try:
+            context = self._plugin._current_activity()
+            if context is None:
+                return
+            resolver = context.getContentResolver()
+            bundle = resolver.call(Uri.parse(BRIDGE_URI), "poll", None, None)
+            if bundle is None:
+                return
+            events = bundle.getStringArray("events")
+            for event in events or []:
+                self._on_app_event(str(event))
+        except Exception as e:
+            log("[clawd_bridge] poll error: {}".format(e))
 
     def send_tg_event(self, event, name=None, length=0):
         def _send():
@@ -81,6 +59,7 @@ class ClawdBridge(object):
                 if context is None:
                     return
                 intent = Intent(ACTION_TG_EVENT)
+                intent.setPackage(APP_PACKAGE)
                 intent.putExtra("event", str(event))
                 intent.putExtra("length", int(length or 0))
                 if name:

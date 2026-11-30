@@ -37,6 +37,7 @@ object TgBridge {
     }
 
     fun sendAppEvent(context: Context, event: String) {
+        ClawdProvider.push(event)
         context.sendBroadcast(Intent(ACTION_APP_EVENT).putExtra("event", event))
     }
 }

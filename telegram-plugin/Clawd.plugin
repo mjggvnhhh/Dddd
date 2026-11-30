@@ -4,8 +4,9 @@ import re
 import time
 from typing import Any, List
 
-from android.content import BroadcastReceiver, Context, Intent, IntentFilter
+from android.content import Context, Intent
 from android.graphics import Bitmap, Canvas, Paint
+from android.net import Uri
 from android.graphics.drawable import GradientDrawable
 from android.hardware import Sensor, SensorEventListener, SensorManager
 from android.os import Handler, Looper
@@ -29,9 +30,9 @@ try:
 except Exception:
     ChatMessageCell = None
 
-BRIDGE_ACTION_APP_EVENT = "com.clawd.pet.BRIDGE_APP_EVENT"
 BRIDGE_ACTION_TG_EVENT = "com.clawd.pet.BRIDGE_TG_EVENT"
 BRIDGE_APP_PACKAGE = "com.clawd.pet"
+BRIDGE_URI = "content://com.clawd.pet.bridge"
 
 __id__ = "clawd_pet"
 __name__ = "Clawd"
@@ -48,7 +49,7 @@ __description__ = (
     "Умеет связываться с отдельным приложением Clawd: питомцы видят события друг друга."
 )
 __author__ = "@itskotovski"
-__version__ = "1.8"
+__version__ = "1.9"
 __icon__ = "msg_emoji_cat"
 
 GRID_W = 18
@@ -268,61 +269,37 @@ class NewMessagesDelegate(dynamic_proxy(NotificationCenter.NotificationCenterDel
             log(f"[{__id__}] notification error: {e}")
 
 
-class AppEventReceiver(BroadcastReceiver):
-    def __init__(self, bridge):
-        super().__init__()
-        self._bridge = bridge
-
-    def onReceive(self, context, intent):
-        try:
-            if intent is None or intent.getAction() != BRIDGE_ACTION_APP_EVENT:
-                return
-            event = str(intent.getStringExtra("event") or "")
-            if event:
-                self._bridge._on_app_event(event)
-        except Exception as e:
-            log(f"[{__id__}] bridge receive error: {e}")
-
-
 class ClawdBridge(object):
     """Мост с приложением Clawd (com.clawd.pet): питомцы видят события друг друга."""
 
     def __init__(self, plugin):
         self._plugin = plugin
-        self._receiver = None
+        self._next_poll = 0.0
         self._last_events = {}
 
     def start(self):
-        if self._receiver is not None:
-            return
-        self._receiver = AppEventReceiver(self)
-
-        def _register():
-            try:
-                context = self._plugin._current_activity()
-                if context is None:
-                    return
-                context.registerReceiver(self._receiver, IntentFilter(BRIDGE_ACTION_APP_EVENT))
-            except Exception as e:
-                log(f"[{__id__}] bridge register error: {e}")
-
-        run_on_ui_thread(_register)
+        pass
 
     def stop(self):
-        receiver = self._receiver
-        self._receiver = None
-        if receiver is None:
+        self._next_poll = 0.0
+
+    def poll(self, now):
+        if now < self._next_poll or not self._plugin._cfg.get("bridge", True):
             return
-
-        def _unregister():
-            try:
-                context = self._plugin._current_activity()
-                if context is not None:
-                    context.unregisterReceiver(receiver)
-            except Exception as e:
-                log(f"[{__id__}] bridge unregister error: {e}")
-
-        run_on_ui_thread(_unregister)
+        self._next_poll = now + 0.4
+        try:
+            context = self._plugin._current_activity()
+            if context is None:
+                return
+            resolver = context.getContentResolver()
+            bundle = resolver.call(Uri.parse(BRIDGE_URI), "poll", None, None)
+            if bundle is None:
+                return
+            events = bundle.getStringArray("events")
+            for event in events or []:
+                self._on_app_event(str(event))
+        except Exception as e:
+            log(f"[{__id__}] bridge poll error: {e}")
 
     def send_tg_event(self, event, name=None, length=0):
         if not self._plugin._cfg.get("bridge", True):
@@ -1192,6 +1169,7 @@ class ClawdPetPlugin(BasePlugin):
             return
         if self._pos_ready:
             self._poll_media(now)
+        self._bridge.poll(now)
         if self._decor.getWidth() <= 0:
             return
 
