@@ -147,6 +147,8 @@ class PetController(private val service: PetService, private val prefs: SharedPr
     private var peekMoving = false
     private var nextPoop = 0.0
     private var nextPeek = 0.0
+    private var nextMsgReact = 0.0
+    private var nextSentReact = 0.0
 
     private var touch: TouchState? = null
     private var sensorManager: SensorManager? = null
@@ -736,6 +738,73 @@ class PetController(private val service: PetService, private val prefs: SharedPr
         savePosition()
     }
 
+    fun onTelegramEvent(event: String, name: String?, length: Int) {
+        val t = now()
+        if (!running || !posReady) return
+        if (state != "idle" && state != "walk" && state != "sleep" && state != "peek") return
+        if (event == "sent" || event == "essay") {
+            if (t < nextSentReact) return
+            nextSentReact = t + 1.5
+            wakeForTg(t)
+            setExpr("happy", 1.2)
+            hop(dpF(520))
+            spawnParticle("spark")
+            spawnParticle("spark")
+            if (event == "essay" || length > 300) say("essay")
+            else if (rnd.nextDouble() < 0.3) say("sent")
+            nextAction = max(nextAction, t + 2.5)
+            schedule(0)
+            return
+        }
+        if (event != "mail" && event != "chat" && event != "love" && event != "laugh" && event != "hi") return
+        if (t < nextMsgReact) return
+        nextMsgReact = t + if (event == "love" || event == "laugh" || event == "hi") 3.0 else 6.0
+        wakeForTg(t)
+        when (event) {
+            "love" -> {
+                setExpr("happy", 2.2)
+                for (i in 0 until 3) spawnParticle("heart")
+                say("love")
+            }
+            "laugh" -> {
+                setExpr("happy", 1.6)
+                hop(dpF(420))
+                spawnParticle("spark")
+                say("laugh")
+            }
+            "hi" -> {
+                waveUntil = t + 1.8
+                say("hi")
+            }
+            "chat" -> say("chat")
+            else -> {
+                look = if (rnd.nextBoolean()) -1 else 1
+                setExpr("surprised", 0.7)
+                hop(dpF(300))
+                say("mail")
+            }
+        }
+        nextAction = max(nextAction, t + 2.5)
+        schedule(0)
+    }
+
+    private fun wakeForTg(t: Double) {
+        lastInteraction = t
+        if (state == "peek") endPeek(t)
+        else if (state == "sleep") {
+            state = "idle"
+            setExpr("surprised", 0.9)
+        }
+    }
+
+    private fun sendAppEvent(event: String) {
+        try {
+            TgBridge.sendAppEvent(service, event)
+        } catch (e: Exception) {
+            Log.e(TAG, "bridge send error", e)
+        }
+    }
+
     private fun applyShake(t: Double, gravity: Boolean) {
         val power = min(shakePending, 40f)
         shakePending = 0f
@@ -757,6 +826,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
         haptic(1)
         if (wasSleeping) say("wake")
         else if (rnd.nextDouble() < 0.6) say("shake")
+        sendAppEvent("shake")
     }
 
     private fun startHang(t: Double) {
@@ -768,6 +838,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
         hangUntil = t + rnd.nextDouble() * 1.5 + 2.0
         haptic(3)
         if (rnd.nextDouble() < 0.7) say("hang")
+        sendAppEvent("hang")
     }
 
     private fun stepHang(t: Double, b: FloatArray) {
@@ -946,7 +1017,10 @@ class PetController(private val service: PetService, private val prefs: SharedPr
             state = "fly"
             this.vx = vx
             this.vy = vy
-            if (speed > dpF(2600)) say("throw")
+            if (speed > dpF(2600)) {
+                say("throw")
+                sendAppEvent("throw")
+            }
         } else {
             state = "idle"
             squashUntil = t + 0.12
@@ -964,6 +1038,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
             for (i in 0 until 3) spawnParticle("spark")
             haptic(0)
             if (rnd.nextDouble() < 0.4) say("jump")
+            sendAppEvent("jump")
             return
         }
         lastTap = t
@@ -981,6 +1056,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
         hop(dpF(330))
         haptic(3)
         if (rnd.nextDouble() < 0.35) say("tap")
+        sendAppEvent("tap")
     }
 
     private fun startPet(t: Double) {
@@ -1000,6 +1076,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
         nextAction = t + rnd.nextDouble() * 3.0 + 3.0
         prefs.edit().putInt("pets_count", prefs.getInt("pets_count", 0) + 1).apply()
         if (rnd.nextDouble() < 0.6) say("pet")
+        sendAppEvent("pet")
     }
 
     private fun setExpr(e: String, duration: Double) {
@@ -1057,6 +1134,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
             setExpr("surprised", 0.8)
         }
         if (previous == null && (state == "idle" || state == "walk")) say("music")
+        if (previous == null) sendAppEvent("dance")
     }
 
     private fun doPoop(t: Double, minX: Float, maxX: Float) {
@@ -1097,6 +1175,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
         setExpr("happy", 1.8)
         haptic(3)
         say("poop")
+        sendAppEvent("poop")
         look = -side
         val target = (x - side * (rnd.nextFloat() * dpF(40) + dpF(40))).coerceIn(minX, maxX)
         if (abs(target - x) > dpF(12)) {

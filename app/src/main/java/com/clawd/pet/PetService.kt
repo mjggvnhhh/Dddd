@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -24,6 +25,7 @@ class PetService : Service() {
     }
 
     private var controller: PetController? = null
+    private var bridgeReceiver: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -50,6 +52,9 @@ class PetService : Service() {
         if (controller == null) {
             controller = PetController(this, prefs())
             controller?.start()
+            bridgeReceiver = TgBridge.register(this) { event, name, length ->
+                controller?.onTelegramEvent(event, name, length)
+            }
         }
         isRunning = true
         if (action == ACTION_CENTER) controller?.recenter()
@@ -88,6 +93,13 @@ class PetService : Service() {
     private fun stopController() {
         controller?.stop()
         controller = null
+        bridgeReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (e: Exception) {
+            }
+        }
+        bridgeReceiver = null
         isRunning = false
     }
 
