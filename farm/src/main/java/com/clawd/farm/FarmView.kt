@@ -64,11 +64,11 @@ class FarmView(
         val farm = sim.farm()
         drawSky(canvas, farm, day)
         drawGround(canvas, farm, day)
+        drawFence(canvas, farm)
         drawPlots(canvas)
         drawFoods(canvas)
         if (sim.moleActive) drawMole(canvas)
         for (c in sim.clawds) drawClawd(canvas, c)
-        drawFence(canvas, farm)
         if (sim.rain) drawRain(canvas)
         drawTexts(canvas)
         if (sim.breedUntil > frameNow) {
@@ -133,8 +133,9 @@ class FarmView(
         val accent = lerpColor(0xFF2A3048.toInt(), farm.accent, 0.35f + day * 0.65f)
 
         paint.color = dark
-        canvas.drawCircle(-width * 0.25f, sim.groundTop + dp(10f), width * 0.55f, paint)
-        canvas.drawCircle(width * 1.25f, sim.groundTop + dp(10f), width * 0.55f, paint)
+        canvas.drawCircle(width * 0.18f, sim.groundTop + dp(12f), dp(24f), paint)
+        canvas.drawCircle(width * 0.55f, sim.groundTop + dp(12f), dp(18f), paint)
+        canvas.drawCircle(width * 0.85f, sim.groundTop + dp(12f), dp(26f), paint)
 
         paint.color = ground
         canvas.drawRect(0f, sim.groundTop, width.toFloat(), height.toFloat(), paint)
@@ -233,37 +234,53 @@ class FarmView(
         }
         val bodyColor = sim.BODY_COLORS[c.color % sim.BODY_COLORS.size]
         val eyeColor = 0xFF1A1A1A.toInt()
+
         val left = c.x - 9 * u
-        val top = c.y - 11 * u
-        val bodyBottom = c.y - 3 * u
+        val top = c.y - 13 * u
+        val bodyL = left + 3 * u
+        val bodyR = left + 15 * u
+        val bodyT = top + 3 * u
+        val bodyB = top + 10 * u
 
         val walking = c.state == "walk"
         val phase = if (walking) ((now / 130) % 2).toInt() else 0
-        val legs = floatArrayOf(left + u, left + 3 * u, left + 11 * u, left + 13 * u)
-        for ((li, lx) in legs.withIndex()) {
-            val h = when {
+        val legXs = floatArrayOf(bodyL + u, bodyL + 3 * u, bodyR - 4 * u, bodyR - 2 * u)
+        for ((li, lx) in legXs.withIndex()) {
+            val h = (when {
                 !c.onGround -> 3
                 walking && (li + phase) % 2 == 0 -> 1
-                walking -> 2
                 else -> 2
-            } * u
+            }) * u
             paint.color = bodyColor
-            canvas.drawRect(lx, bodyBottom, lx + u, bodyBottom + h, paint)
+            canvas.drawRect(lx, bodyB, lx + u, bodyB + h, paint)
         }
 
         paint.color = bodyColor
-        canvas.drawRect(left, top, left + 18 * u, bodyBottom, paint)
+        canvas.drawRect(bodyL, bodyT, bodyR, bodyB, paint)
+
         if (c.level >= 8) {
             paint.color = 0xFFFFC94D.toInt()
-            canvas.drawRect(left + 6 * u, top - u, left + 7 * u, top, paint)
-            canvas.drawRect(left + 9 * u, top - 2 * u, left + 10 * u, top, paint)
-            canvas.drawRect(left + 12 * u, top - u, left + 13 * u, top, paint)
+            canvas.drawRect(bodyL + 3 * u, bodyT - 2 * u, bodyL + 4 * u, bodyT)
+            canvas.drawRect(bodyL + 5 * u, bodyT - 3 * u, bodyL + 6 * u, bodyT)
+            canvas.drawRect(bodyL + 7 * u, bodyT - 2 * u, bodyL + 8 * u, bodyT)
         }
 
-        val ey = top + 2 * u
+        val armsUp = c.state == "cheer" || c.state == "tumble" || !c.onGround
+        paint.color = bodyColor
+        if (armsUp) {
+            canvas.drawRect(bodyL - 2 * u, bodyT - u, bodyL - u, bodyT + 3 * u, paint)
+            canvas.drawRect(bodyL - u, bodyT + 2 * u, bodyL, bodyT + 3 * u, paint)
+            canvas.drawRect(bodyR + u, bodyT - u, bodyR + 2 * u, bodyT + 3 * u, paint)
+            canvas.drawRect(bodyR, bodyT + 2 * u, bodyR + u, bodyT + 3 * u, paint)
+        } else if (c.state != "sleep") {
+            canvas.drawRect(bodyL - 2 * u, bodyT + 3 * u, bodyL, bodyT + 5 * u, paint)
+            canvas.drawRect(bodyR, bodyT + 3 * u, bodyR + 2 * u, bodyT + 5 * u, paint)
+        }
+
+        val ey = bodyT + 2 * u
         val look = if (c.face > 0) u else 0f
-        val cx1 = left + 3 * u + look
-        val cx2 = left + 12 * u + look
+        val cx1 = bodyL + 3 * u + look
+        val cx2 = bodyR - 4 * u + look
         paint.color = eyeColor
         when {
             c.state == "dizzy" -> {
@@ -290,7 +307,7 @@ class FarmView(
             }
         }
         if (c.state == "eat") {
-            val mx = left + 8 * u
+            val mx = left + 9 * u
             val my = ey + 2 * u
             canvas.drawRect(mx - u, my, mx + u, my + 2 * u, paint)
         }
@@ -298,9 +315,9 @@ class FarmView(
         canvas.restore()
 
         if (c.badgeUntil > now) {
-            drawBadge(canvas, "ур. ${c.level}", c.x, c.y - 15 * u)
+            drawBadge(canvas, "ур. ${c.level}", c.x, c.y - 17 * u)
         } else if (c.state == "dizzy") {
-            drawBadge(canvas, "@_@", c.x, c.y - 15 * u)
+            drawBadge(canvas, "@_@", c.x, c.y - 17 * u)
         }
     }
 
