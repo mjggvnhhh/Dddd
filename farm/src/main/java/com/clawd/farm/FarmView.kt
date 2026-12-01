@@ -260,9 +260,9 @@ class FarmView(
 
         if (c.level >= 8) {
             paint.color = 0xFFFFC94D.toInt()
-            canvas.drawRect(bodyL + 3 * u, bodyT - 2 * u, bodyL + 4 * u, bodyT)
-            canvas.drawRect(bodyL + 5 * u, bodyT - 3 * u, bodyL + 6 * u, bodyT)
-            canvas.drawRect(bodyL + 7 * u, bodyT - 2 * u, bodyL + 8 * u, bodyT)
+            canvas.drawRect(bodyL + 3 * u, bodyT - 2 * u, bodyL + 4 * u, bodyT, paint)
+            canvas.drawRect(bodyL + 5 * u, bodyT - 3 * u, bodyL + 6 * u, bodyT, paint)
+            canvas.drawRect(bodyL + 7 * u, bodyT - 2 * u, bodyL + 8 * u, bodyT, paint)
         }
 
         val armsUp = c.state == "cheer" || c.state == "tumble" || !c.onGround
