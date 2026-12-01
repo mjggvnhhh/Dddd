@@ -84,7 +84,7 @@ class MainActivity : Activity() {
             text = ""
             textSize = 18f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            setTextColor(0xFFFFE082.toInt())
             setShadowLayer(dpf(2), dpf(1), dpf(1), 0xAA000000.toInt())
         }
         topBar.addView(coinsText)
@@ -104,10 +104,11 @@ class MainActivity : Activity() {
         bottomBar.orientation = LinearLayout.HORIZONTAL
         bottomBar.setPadding(dp(8), dp(6), dp(8), dp(10))
         bottomBar.gravity = Gravity.CENTER
+        bottomBar.setBackgroundColor(0xFF3B2A1C.toInt())
 
-        foodButton = makeButton("Еда · 10") { sim.buyFood()?.let { toast(it) } }
-        breedButton = makeButton("Размножить") { sim.breed()?.let { toast(it) } }
-        farmButton = makeButton("Ферма") { sim.switchFarm()?.let { toast(it) } }
+        foodButton = makeButton("Еда · 10", 0xFF5C6BC0.toInt()) { sim.buyFood()?.let { toast(it) } }
+        breedButton = makeButton("Размножить", 0xFFFFA000.toInt()) { sim.breed()?.let { toast(it) } }
+        farmButton = makeButton("Ферма", 0xFF00C853.toInt()) { sim.switchFarm()?.let { toast(it) } }
         bottomBar.addView(foodButton, rowParams(0f))
         bottomBar.addView(breedButton, rowParams(0f))
         bottomBar.addView(farmButton, rowParams(0f))
@@ -120,7 +121,7 @@ class MainActivity : Activity() {
         updateHud()
     }
 
-    private fun makeButton(label: String, onClick: () -> Unit): Button {
+    private fun makeButton(label: String, color: Int, onClick: () -> Unit): Button {
         val b = Button(this)
         b.text = label
         b.isAllCaps = false
@@ -128,8 +129,8 @@ class MainActivity : Activity() {
         b.setTextColor(Color.WHITE)
         val bg = GradientDrawable()
         bg.setCornerRadius(dp(10).toFloat())
-        bg.setColor(0xCC22252E.toInt())
-        bg.setStroke(dp(1), 0xFF3A3F4C.toInt())
+        bg.setColor(color)
+        bg.setStroke(dp(1), (0xFF000000).toInt())
         b.background = bg
         b.setPadding(dp(8), dp(6), dp(8), dp(6))
         b.setOnClickListener { onClick() }

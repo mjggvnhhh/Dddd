@@ -24,17 +24,38 @@ class FarmDef(
     val name: String,
     val multiplier: Float,
     val unlockCost: Long,
-    val sky: Int,
+    val skyTop: Int,
+    val skyBot: Int,
+    val hillA: Int,
+    val hillB: Int,
     val ground: Int,
-    val accent: Int
+    val fence: Int,
+    val fenceDark: Int,
+    val sun: Int,
+    val props: String,
+    val decor: List<String>,
+    val snow: Boolean = false,
+    val stars: Boolean = false
 )
 
 class FarmSim {
     val FARMS = listOf(
-        FarmDef("Луг", 1.0f, 0L, 0xFF7EC8F0.toInt(), 0xFF7CBF4F.toInt(), 0xFF5EA838.toInt()),
-        FarmDef("Дюны", 1.6f, 8000L, 0xFFF2C879.toInt(), 0xFFE8C170.toInt(), 0xFFD4A854.toInt()),
-        FarmDef("Снега", 2.4f, 40000L, 0xFFA9C6E8.toInt(), 0xFFEAF2FA.toInt(), 0xFFCBDCEC.toInt()),
-        FarmDef("Луна", 4.0f, 160000L, 0xFF141A2E.toInt(), 0xFF6E7690.toInt(), 0xFF565E78.toInt())
+        FarmDef("Луг", 1.0f, 0L,
+            0xFF4FB3F6.toInt(), 0xFFD9F3FF.toInt(), 0xFF8BD17F.toInt(), 0xFF6CC067.toInt(),
+            0xFF5DBB57.toInt(), 0xFFD9A760.toInt(), 0xFFB98544.toInt(), 0,
+            "🌳", listOf("🌼", "🌷", "🍄", "🌱", "🌸")),
+        FarmDef("Дюны", 1.6f, 8000L,
+            0xFFF4A259.toInt(), 0xFFFFE9C7.toInt(), 0xFFE8C07A.toInt(), 0xFFD9A860.toInt(),
+            0xFFEACB87.toInt(), 0xFFC98B4A.toInt(), 0xFF9C6431.toInt(), 1,
+            "🌵", listOf("🌵", "🌾", "🐛", "🦎", "🌻")),
+        FarmDef("Снега", 2.4f, 40000L,
+            0xFF8FB8E8.toInt(), 0xFFEAF4FF.toInt(), 0xFFF2F8FF.toInt(), 0xFFDCEBFA.toInt(),
+            0xFFE6F0F8.toInt(), 0xFFE8EEF6.toInt(), 0xFF9FB6CC.toInt(), 2,
+            "🌲", listOf("❄️", "⛄", "🌲", "🌨️", "⭐"), snow = true),
+        FarmDef("Луна", 4.0f, 160000L,
+            0xFF0B0B2A.toInt(), 0xFF2A1B5A.toInt(), 0xFF6B6B8F.toInt(), 0xFF55557A.toInt(),
+            0xFF8A8AA8.toInt(), 0xFFB0B8C8.toInt(), 0xFF6E7890.toInt(), 3,
+            "🛸", listOf("⭐", "🌑", "✨", "🔭", "🚀"), stars = true)
     )
     val BODY_COLORS = intArrayOf(
         0xFFD97757.toInt(), 0xFF4FBF98.toInt(), 0xFF9B8AEE.toInt(),
