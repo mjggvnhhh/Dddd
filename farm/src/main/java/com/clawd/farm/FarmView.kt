@@ -182,7 +182,7 @@ class FarmView(
                     canvas.drawRect(cx + dp(3f), r[1] + dp(6f), cx + dp(7f), r[1] + dp(10f), paint)
                     val grow = if (sim.rain) FarmSim.GROW_MS / 2 else FarmSim.GROW_MS
                     val progress = ((frameNow - sim.plots[i][1]).toFloat() / grow).coerceIn(0f, 1f)
-                    paint.color = 0x99000000
+                    paint.color = 0x99000000.toInt()
                     canvas.drawRect(r[0] + dp(2f), r[3] - dp(5f), r[2] - dp(2f), r[3] - dp(2f), paint)
                     paint.color = 0xFF7ED957.toInt()
                     canvas.drawRect(r[0] + dp(2f), r[3] - dp(5f), r[0] + dp(2f) + (size - dp(4f)) * progress, r[3] - dp(2f), paint)
@@ -239,7 +239,7 @@ class FarmView(
 
         val walking = c.state == "walk"
         val phase = if (walking) ((now / 130) % 2).toInt() else 0
-        val legs = intArrayOf(left + u, left + 3 * u, left + 11 * u, left + 13 * u)
+        val legs = floatArrayOf(left + u, left + 3 * u, left + 11 * u, left + 13 * u)
         for ((li, lx) in legs.withIndex()) {
             val h = when {
                 !c.onGround -> 3
@@ -255,9 +255,9 @@ class FarmView(
         canvas.drawRect(left, top, left + 18 * u, bodyBottom, paint)
         if (c.level >= 8) {
             paint.color = 0xFFFFC94D.toInt()
-            canvas.drawRect(left + 6 * u, top - u, left + 7 * u, top)
-            canvas.drawRect(left + 9 * u, top - 2 * u, left + 10 * u, top)
-            canvas.drawRect(left + 12 * u, top - u, left + 13 * u, top)
+            canvas.drawRect(left + 6 * u, top - u, left + 7 * u, top, paint)
+            canvas.drawRect(left + 9 * u, top - 2 * u, left + 10 * u, top, paint)
+            canvas.drawRect(left + 12 * u, top - u, left + 13 * u, top, paint)
         }
 
         val ey = top + 2 * u

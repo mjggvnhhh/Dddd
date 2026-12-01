@@ -85,14 +85,14 @@ class MainActivity : Activity() {
             textSize = 18f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setShadowLayer(dp(2), dp(1), dp(1), 0xAA000000.toInt())
+            setShadowLayer(dpf(2), dpf(1), dpf(1), 0xAA000000.toInt())
         }
         topBar.addView(coinsText)
         statusText = TextView(this).apply {
             text = ""
             textSize = 13f
             setTextColor(Color.WHITE)
-            setShadowLayer(dp(2), dp(1), dp(1), 0xAA000000.toInt())
+            setShadowLayer(dpf(2), dpf(1), dpf(1), 0xAA000000.toInt())
         }
         topBar.addView(statusText)
         root.addView(
@@ -143,6 +143,8 @@ class MainActivity : Activity() {
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun dpf(v: Int): Float = v * resources.displayMetrics.density
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
