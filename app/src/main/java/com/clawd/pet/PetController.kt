@@ -149,6 +149,7 @@ class PetController(private val service: PetService, private val prefs: SharedPr
     private var nextPeek = 0.0
     private var nextMsgReact = 0.0
     private var nextSentReact = 0.0
+    private var nextFarmReact = 0.0
 
     private var touch: TouchState? = null
     private var sensorManager: SensorManager? = null
@@ -782,6 +783,38 @@ class PetController(private val service: PetService, private val prefs: SharedPr
                 setExpr("surprised", 0.7)
                 hop(dpF(300))
                 say("mail")
+            }
+        }
+        nextAction = max(nextAction, t + 2.5)
+        schedule(0)
+    }
+
+    fun onFarmEvent(event: String) {
+        val t = now()
+        if (!running || !posReady) return
+        if (state != "idle" && state != "walk" && state != "sleep" && state != "peek") return
+        if (t < nextFarmReact) return
+        nextFarmReact = t + 4.0
+        wakeForTg(t)
+        when (event) {
+            "levelup" -> {
+                setExpr("happy", 2.2)
+                for (i in 0 until 3) spawnParticle("heart")
+                hop(dpF(480))
+                say("levelup")
+            }
+            "born" -> {
+                setExpr("surprised", 1.2)
+                hop(dpF(560))
+                spawnParticle("heart")
+                say("born")
+            }
+            else -> {
+                setExpr("happy", 1.8)
+                hop(dpF(420))
+                spawnParticle("spark")
+                spawnParticle("spark")
+                say("harvest")
             }
         }
         nextAction = max(nextAction, t + 2.5)

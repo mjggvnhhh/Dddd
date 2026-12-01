@@ -26,6 +26,7 @@ class PetService : Service() {
 
     private var controller: PetController? = null
     private var bridgeReceiver: BroadcastReceiver? = null
+    private var farmReceiver: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -54,6 +55,9 @@ class PetService : Service() {
             controller?.start()
             bridgeReceiver = TgBridge.register(this) { event, name, length ->
                 controller?.onTelegramEvent(event, name, length)
+            }
+            farmReceiver = TgBridge.registerFarm(this) { event ->
+                controller?.onFarmEvent(event)
             }
         }
         isRunning = true
@@ -100,6 +104,13 @@ class PetService : Service() {
             }
         }
         bridgeReceiver = null
+        farmReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (e: Exception) {
+            }
+        }
+        farmReceiver = null
         isRunning = false
     }
 
