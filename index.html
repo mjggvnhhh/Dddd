@@ -435,7 +435,7 @@ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 gl.uniform1i(loc.uTex,0);
 gl.uniform3f(loc.uLight,0.45,0.8,0.35);
 gl.uniform3f(loc.uFogCol,0.63,0.70,0.76);
-gl.uniform1f(loc.uFogFar,150);
+gl.uniform1f(loc.uFogFar,280);
 
 // Прямоугольник UV-координат тайла с небольшим отступом против «кровотечения»
 function tuv(t){const c=t%4,r=(t/4)|0,e=0.015;
@@ -564,7 +564,8 @@ function volByDist(p){ // затухание громкости по расст�
 const world={
   static:null,          // статический VBO
   colliders:[],         // AABB: {x,y,z,sx,sy,sz} — мин. угол + размер
-  covers:[]             // точки укрытий {x,z}
+  covers:[],            // точки укрытий {x,z}
+  smokes:[]             // источники фонового дыма {x,y,z,t}
 };
 function addSolid(cx,cy,cz,sx,sy,sz,t,collide){
   pushBox(world.staticArr,cx,cy+sy/2,cz,sx,sy,sz,t);
@@ -574,18 +575,18 @@ function addSolid(cx,cy,cz,sx,sy,sz,t,collide){
 function buildWorld(){
   world.staticArr=[];
   const rnd=mulberry32(20250101);
-  // Земля — сетка квадратов 8x8 м, центр заасфальтирован
-  for(let gx=-12;gx<12;gx++)for(let gz=-12;gz<12;gz++){
+  // Земля — сетка квадратов 8x8 м, центр заасфальтирован (карта 272x272 м)
+  for(let gx=-17;gx<17;gx++)for(let gz=-17;gz<17;gz++){
     const cx=gx*8+4,cz=gz*8+4;
-    const asph=Math.abs(cx)<36&&Math.abs(cz)<36;
+    const asph=Math.abs(cx)<52&&Math.abs(cz)<52;
     pushQuadY(world.staticArr,cx,0,cz,8,8,asph?8:4);
   }
   // Периметр — земляные валы
   for(const s of[-1,1]){
-    addSolid(0,0,s*96,196,2.4,4,4);
-    addSolid(s*96,0,0,4,2.4,196,4);
+    addSolid(0,0,s*134,276,2.4,4,4);
+    addSolid(s*134,0,0,4,2.4,276,4);
   }
-  // ---- Разрушенные здания (4 угла) ----
+  // ---- Разрушенные здания (8 штук по полю) ----
   function ruin(bx,bz){
     addSolid(bx,0,bz,14,0.35,14,8);           // плита пола
     for(const[wx,wz,ww,wd]of[[0,-6.8,14,0.5],[0,6.8,14,0.5],[-6.8,0,0.5,14],[6.8,0,0.5,14]]){
@@ -605,9 +606,12 @@ function buildWorld(){
     if(rnd()<0.7)addSolid(bx,3.2,bz-3,6,0.35,5,8,false); // обломок перекрытия
     for(let i=0;i<5;i++) // обломки
       addSolid(bx+(rnd()-0.5)*12,0,bz+(rnd()-0.5)*12,0.5+rnd(),0.3+rnd()*0.4,0.5+rnd(),0);
+    world.covers.push({x:bx+8,z:bz},{x:bx-8,z:bz},{x:bx,z:bz+8},{x:bx,z:bz-8});
+    if(rnd()<0.6)world.smokes.push({x:bx+(rnd()-0.5)*8,y:1.5,z:bz+(rnd()-0.5)*8,t:0});
   }
-  ruin(-38,-38);ruin(38,-38);ruin(-38,38);ruin(38,38);
-  // ---- Две вышки ----
+  ruin(-60,-60);ruin(60,-60);ruin(-60,60);ruin(60,60);
+  ruin(0,-85);ruin(0,85);ruin(-85,0);ruin(85,0);
+  // ---- Четыре вышки ----
   function tower(bx,bz){
     for(const[ox,oz]of[[-1.2,-1.2],[1.2,-1.2],[-1.2,1.2],[1.2,1.2]])
       addSolid(bx+ox,0,bz+oz,0.3,4,0.3,6);
@@ -616,16 +620,17 @@ function buildWorld(){
       addSolid(bx+ox,4.25,bz+oz,ww,0.7,wd,6,false);
     world.covers.push({x:bx+2.4,z:bz},{x:bx-2.4,z:bz});
   }
-  tower(-14,-26);tower(14,26);
+  tower(-22,-40);tower(22,40);tower(-70,12);tower(70,-12);
   // ---- Окопы: пары валов с проходом ----
-  for(let i=0;i<4;i++){
-    const z=-20+i*13,x=(rnd()-0.5)*30;
+  for(let i=0;i<6;i++){
+    const z=-70+i*28,x=(rnd()-0.5)*60;
     addSolid(x-6,0,z,8,1.1,1.6,4);
     addSolid(x+6,0,z,8,1.1,1.6,4);
+    world.covers.push({x:x-6,z:z+1.5},{x:x+6,z:z+1.5});
   }
   // ---- Линии мешков с песком ----
-  for(let i=0;i<8;i++){
-    const x=(rnd()-0.5)*70,z=(rnd()-0.5)*70;
+  for(let i=0;i<12;i++){
+    const x=(rnd()-0.5)*230,z=(rnd()-0.5)*230;
     const horiz=rnd()<0.5,len=3+rnd()*3;
     for(let s=0;s<2;s++)
       addSolid(x,0.35*s,z+s*0.55*(horiz?0:1)-(horiz?s*0.55:0),
@@ -633,28 +638,69 @@ function buildWorld(){
     world.covers.push({x:x+(horiz?0:1.4),z:z+(horiz?1.4:0)});
   }
   // ---- Бетонные блоки / джерси-барьеры ----
-  for(let i=0;i<14;i++){
-    const x=(rnd()-0.5)*80,z=(rnd()-0.5)*80;
+  for(let i=0;i<20;i++){
+    const x=(rnd()-0.5)*240,z=(rnd()-0.5)*240;
     addSolid(x,0,z,2.2,1.05,0.55,0,rnd()<0.6);
     world.covers.push({x:x+0.9,z:z},{x:x-0.9,z:z});
   }
   // ---- Ящики ----
-  for(let i=0;i<16;i++){
-    const x=(rnd()-0.5)*76,z=(rnd()-0.5)*76;
+  for(let i=0;i<24;i++){
+    const x=(rnd()-0.5)*220,z=(rnd()-0.5)*220;
     addSolid(x,0,z,1.3,1.3,1.3,6);
     if(rnd()<0.4)addSolid(x+0.2,1.3,z-0.1,1.1,1.1,1.1,6,false);
     world.covers.push({x:x+1,z:z},{x:x-1,z:z},{x:x,z:z+1});
   }
   // ---- Бетонные кубы-укрытия ----
-  for(let i=0;i<6;i++){
-    const x=(rnd()-0.5)*70,z=(rnd()-0.5)*70;
+  for(let i=0;i<8;i++){
+    const x=(rnd()-0.5)*200,z=(rnd()-0.5)*200;
     addSolid(x,0,z,2.6,1.9,1.4,0);
     world.covers.push({x:x+1.9,z:z},{x:x-1.9,z:z},{x:x,z:z+1.2});
   }
+  // ---- Пробитые стены (коридоры для CQB) ----
+  for(const[wx,wz,ww,wd]of[[-30,10,12,0.6],[30,-10,12,0.6],[10,32,0.6,12],[-10,-32,0.6,12]]){
+    addSolid(wx,0,wz,ww,2.4,wd,9);
+    world.covers.push({x:wx+(ww>wd?2:1.2),z:wz+(ww>wd?1.2:2)});
+  }
+  // ---- Сгоревшие машины вдоль улиц ----
+  function car(bx,bz,horiz){
+    const L=horiz?3.8:1.7,W=horiz?1.7:3.8;
+    addSolid(bx,0.25,bz,L,0.75,W,7);                       // кузов (тёмный металл)
+    addSolid(bx+(horiz?-0.4:0),1.0,bz+(horiz?0:-0.4),horiz?1.9:1.4,0.65,horiz?1.4:1.9,0,false); // кабина (обгоревшая)
+    for(const[ox,oz]of(horiz?[[-1.3,0.85],[1.3,0.85],[-1.3,-0.85],[1.3,-0.85]]:[[0.85,-1.3],[0.85,1.3],[-0.85,-1.3],[-0.85,1.3]]))
+      addSolid(bx+ox,0,bz+oz,0.55,0.5,0.55,7,false);       // колёса
+    world.covers.push({x:bx+1.5,z:bz},{x:bx-1.5,z:bz},{x:bx,z:bz+1.5},{x:bx,z:bz-1.5});
+    if(rnd()<0.7)world.smokes.push({x:bx,y:1.2,z:bz,t:rnd()});
+  }
+  car(-14,6,true);car(14,-6,true);car(6,20,false);car(-6,-20,false);car(40,45,true);
+  // ---- Деревья (ствол — коллайдер, крона — нет) ----
+  for(let i=0;i<14;i++){
+    let x,z;
+    do{x=(rnd()-0.5)*250;z=(rnd()-0.5)*250;}
+    while((Math.abs(x)<14&&Math.abs(z)<110)||(Math.abs(z)<14&&Math.abs(x)<110));
+    const h=2.6+rnd()*1.4;
+    addSolid(x,0,z,0.45,h,0.45,6);
+    addSolid(x,h-0.3,z,2.3+rnd()*0.7,1.6,2.3+rnd()*0.7,4,false); // крона: два яруса
+    addSolid(x,h+1.1,z,1.5,1.1,1.5,4,false);
+    world.covers.push({x:x+1.5,z:z},{x:x-1.5,z:z});
+  }
+  // ---- Бочки ----
+  for(let i=0;i<10;i++){
+    const x=(rnd()-0.5)*220,z=(rnd()-0.5)*220;
+    addSolid(x,0,z,0.7,1.1,0.7,11);
+    if(rnd()<0.5)addSolid(x+0.75,0,z+0.1,0.7,1.1,0.7,11,false);
+  }
+  // ---- Фонари вдоль главной улицы ----
+  for(let z=-105;z<=105;z+=35){
+    for(const sx of[-9,9]){
+      addSolid(sx,0,z,0.18,5,0.18,6);
+      addSolid(sx+(sx<0?0.5:-0.5),5,z,0.9,0.16,0.35,6,false);
+      addSolid(sx+(sx<0?0.95:-0.95),4.92,z,0.35,0.12,0.35,13,false); // головка (оранжевый пластик)
+    }
+  }
   // Платформы баз
-  addSolid(0,0,-52,10,0.25,6,1,false);
-  addSolid(0,0,52,10,0.25,6,1,false);
-  world.covers.push({x:0,z:-48},{x:0,z:48});
+  addSolid(0,0,-118,12,0.25,7,1,false);
+  addSolid(0,0,118,12,0.25,7,1,false);
+  world.covers.push({x:3,z:-114},{x:-3,z:-114},{x:3,z:114},{x:-3,z:114});
   world.static=makeVBO(world.staticArr);
   world.staticArr=null;
 }
@@ -805,7 +851,7 @@ function updatePlayer(dt){
   p.onGround=moveAABB(p.pos,p.vel,dt,PR,eyeH()+0.12);
   if(!wasGround&&p.onGround&&fallV<-8)p.landT=0.25; // приседание при жёсткой посадке
   // Ограничение арены
-  p.pos.x=clamp(p.pos.x,-93,93);p.pos.z=clamp(p.pos.z,-93,93);
+  p.pos.x=clamp(p.pos.x,-133,133);p.pos.z=clamp(p.pos.z,-133,133);
   // --- Шаги ---
   if(moving&&p.onGround){
     p.stepT-=dt*(sprint?1.5:1);
@@ -1054,7 +1100,7 @@ class Dummy{
     this.name=(team===0?'Синий ':'Красный ')+this.id;
     this.pos=v3(x,0,z);this.yaw=team===0?0:Math.PI;
     this.hp=100;this.armor=40;this.alive=true;
-    this.speed=2.6+R()*1.1;
+    this.speed=3.2+R()*1.4;
     this.wp=null;this.repath=0;
     this.target=null;this.losT=R()*0.3;
     this.burst=0;this.fireT=1+R();
@@ -1086,9 +1132,19 @@ class Dummy{
   }
   /* --- Выбор точки укрытия / маршрута --- */
   pickWaypoint(){
-    // Идём к точке укрытия ближе к центру карты или к последней позиции врага
-    const c=world.covers[R()*world.covers.length|0];
-    return{x:clamp(c.x+(R()-0.5)*3,-90,90),z:clamp(c.z+(R()-0.5)*3,-90,90)};
+    // Наступательный ИИ: 60% рывков — к укрытию на половине врага, иначе любое близкое укрытие
+    const dirZ=this.team===0?1:-1;
+    let best=null;
+    if(R()<0.6){
+      const cand=[];
+      for(let i=0;i<12;i++){
+        const c=world.covers[R()*world.covers.length|0];
+        if(Math.sign(c.z||dirZ)===dirZ){cand.push(c);if(cand.length>=4)break;}
+      }
+      if(cand.length)best=cand[R()*cand.length|0];
+    }
+    if(!best)best=world.covers[R()*world.covers.length|0];
+    return{x:clamp(best.x+(R()-0.5)*3,-130,130),z:clamp(best.z+(R()-0.5)*3,-130,130)};
   }
   /* --- Выстрел по цели --- */
   fireShot(tp,dist){
@@ -1108,7 +1164,7 @@ class Dummy{
     if(this.losT<=0){
       this.losT=0.25+R()*0.2;
       this.target=null;
-      let bd=70;
+      let bd=110;
       const eye=this.chestPos();
       for(const e of dummies){
         if(e===this||!e.alive||e.team===this.team)continue;
@@ -1158,7 +1214,7 @@ class Dummy{
       moveAABB(this.pos,v3(vx,0,vz),dt,0.32,1.7);
       this.walk+=dt*this.speed*2.6;
     }
-    this.pos.x=clamp(this.pos.x,-92,92);
+    this.pos.x=clamp(this.pos.x,-131,131);
     this.pos.z=clamp(this.pos.z,-92,92);
   }
 }
@@ -1534,8 +1590,13 @@ function drawMesh(mesh,m,r,g,b,er,eg,eb,alpha,spec){
   gl.drawArrays(gl.TRIANGLES,0,mesh.n);
 }
 function resize(){
-  const dpr=Math.min(window.devicePixelRatio||1,2);
-  const w=Math.floor(window.innerWidth*dpr),h=Math.floor(window.innerHeight*dpr);
+  // SSAA-суперсэмплинг: рендерим в повышенном разрешении, браузер сам уменьшает —
+  // честное сглаживание геометрии (персонажи, укрытия), не зависящее от MSAA GPU
+  const base=window.devicePixelRatio||1;
+  let dpr=Math.min(base*1.5,2.5);
+  let w=Math.floor(window.innerWidth*dpr),h=Math.floor(window.innerHeight*dpr);
+  const maxPix=3.6e6; // бюджет ~1440p — защита FPS на слабых GPU
+  if(w*h>maxPix){const k=Math.sqrt(maxPix/(w*h));w=Math.floor(w*k);h=Math.floor(h*k);}
   if(canvas.width!==w||canvas.height!==h){
     canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);
   }
@@ -1707,16 +1768,17 @@ function render(){
 }
 
 /* ============================ ДРОН-КАМЕРА (FPV) ============================ */
-const DRONE_BATTERY=45;
+const DRONE_BATTERY=60;
 const drone={active:false,pos:v3(0,2,0),vel:v3(0,0,0),yaw:0,pitch:0,
-  hp:40,battery:DRONE_BATTERY,spin:0,gunCd:0,thr:0};
+  hp:60,battery:DRONE_BATTERY,spin:0,arm:0,thr:0};
 function launchDrone(){
   if(drone.active){exitDrone(false);return;}
   if(!player.alive||game.state!=='play')return;
   drone.active=true;
   drone.pos=v3(player.pos.x,player.pos.y+1.6,player.pos.z);
-  drone.vel=v3(0,1.2,0);
-  drone.yaw=yaw;drone.pitch=0;drone.hp=40;drone.battery=DRONE_BATTERY;
+  drone.vel=v3(0,2.2,0);
+  drone.yaw=yaw;drone.pitch=0;drone.hp=60;drone.battery=DRONE_BATTERY;
+  drone.arm=0.9;
   SFX.rotorStart();
   addHintText('Дрон-камикадзе: мышь — тангаж/рыскание, W/S — тяга, A/D — сдвиг, Space/C — высота, Shift — форсаж, ЛКМ — детонация заряда, V — посадка');
 }
@@ -1744,6 +1806,7 @@ function explodeDrone(){
 }
 function updateDrone(dt){
   if(!drone.active)return;
+  if(drone.arm>0)drone.arm-=dt;
   drone.yaw=yaw;drone.pitch=pitch; // мышь задаёт тангаж/рыскание
   const cp=Math.cos(drone.pitch),sp=Math.sin(drone.pitch);
   const f=v3(Math.sin(yaw)*cp,sp,-Math.cos(yaw)*cp);
@@ -1752,10 +1815,11 @@ function updateDrone(dt){
   if(keys['KeyW'])th+=1;if(keys['KeyS'])th-=1;
   if(keys['KeyD'])st+=1;if(keys['KeyA'])st-=1;
   if(keys['Space'])ay+=1;if(keys['KeyC'])ay-=1;
+  if(touchActive()){th+=-touch.joyY;st+=touch.joyX;if(touch.jump)ay+=1;}
   const boost=keys['ShiftLeft']||keys['ShiftRight'];
   const acc=boost?26:14;
   drone.vel.x+=(f.x*th+r.x*st)*acc*dt;
-  drone.vel.y+=sp*th*acc*dt*0.6+ay*10*dt;
+  drone.vel.y+=sp*th*acc*dt*0.6+ay*13*dt;
   drone.vel.z+=(f.z*th+r.z*st)*acc*dt;
   const drag=Math.exp(-2.4*dt);
   drone.vel.x*=drag;drone.vel.y*=drag;drone.vel.z*=drag;
@@ -1773,17 +1837,17 @@ function updateDrone(dt){
     if(dl<0.42){
       const inv=dl||0.001;
       drone.pos.x=nx+dx/inv*0.42;drone.pos.y=ny+dy/inv*0.42;drone.pos.z=nz+dz/inv*0.42;
-      if(prevV>9)damageDrone(8,drone.pos);
+      if(prevV>11)damageDrone(3,drone.pos);
       drone.vel=vMul(drone.vel,-0.3);
     }
   }
   if(drone.pos.y<0.35){
     drone.pos.y=0.35;
-    if(prevV>9)damageDrone(8,drone.pos);
+    if(prevV>11)damageDrone(3,drone.pos);
     drone.vel.y*=-0.3;drone.vel.x*=0.8;drone.vel.z*=0.8;
   }
-  if(drone.pos.y>45){drone.pos.y=45;drone.vel.y=Math.min(0,drone.vel.y);}
-  drone.pos.x=clamp(drone.pos.x,-93,93);drone.pos.z=clamp(drone.pos.z,-93,93);
+  if(drone.pos.y>60){drone.pos.y=60;drone.vel.y=Math.min(0,drone.vel.y);}
+  drone.pos.x=clamp(drone.pos.x,-132,132);drone.pos.z=clamp(drone.pos.z,-132,132);
   drone.spin+=dt*(30+drone.thr*40);
   // Батарея: форсаж расходует вдвое быстрее
   drone.battery-=dt*(boost?2:1);
@@ -1792,10 +1856,10 @@ function updateDrone(dt){
     addHintText('Батарея дрона разряжена');
     return;
   }
-  // Детонация заряда (ЛКМ / кнопка огня на тач-экране)
-  if(mouse.left||touch.fire){
-    addHintText('Заряд подорван!');
+  // Детонация заряда (ЛКМ / кнопка огня на тач-экране); пока идёт взведение — защита от случайного клика
+  if((mouse.left||touch.fire)&&drone.arm<=0){
     explodeDrone();
+    return;
   }
   // FPV-камера чуть выше корпуса
   cam.pos=v3(drone.pos.x,drone.pos.y+0.14,drone.pos.z);
@@ -1860,13 +1924,30 @@ function updateFreeCam(dt){
   if(keys['KeyD'])mv=vAdd(mv,rt);if(keys['KeyA'])mv=vSub(mv,rt);
   if(keys['Space'])mv=vAdd(mv,v3(0,1,0));if(keys['KeyC'])mv=vSub(mv,v3(0,1,0));
   if(vLen(mv)>0.01)freeCamPos=vAdd(freeCamPos,vMul(vNorm(mv),dt*20));
-  freeCamPos.x=clamp(freeCamPos.x,-95,95);
-  freeCamPos.z=clamp(freeCamPos.z,-95,95);
-  freeCamPos.y=clamp(freeCamPos.y,0.8,60);
+  freeCamPos.x=clamp(freeCamPos.x,-133,133);
+  freeCamPos.z=clamp(freeCamPos.z,-133,133);
+  freeCamPos.y=clamp(freeCamPos.y,0.8,70);
   cam.pos=freeCamPos;
+}
+/* --- Фоновый дым: пожары на руинах и машинах оживляют карту --- */
+let smokeT=0;
+function updateSmoke(dt){
+  smokeT-=dt;
+  if(smokeT>0)return;
+  smokeT=0.22;
+  for(const s of world.smokes){
+    s.t-=0.22;
+    if(s.t>0)continue;
+    s.t=0.5+R()*0.5;
+    if(particles.length>420)break; // бюджет частиц
+    particles.push({p:v3(s.x+(R()-0.5)*0.6,s.y,s.z+(R()-0.5)*0.6),
+      v:v3((R()-0.5)*0.4,1.1+R()*0.8,(R()-0.5)*0.4),life:2.2,max:2.2,
+      sz:0.5+R()*0.5,col:[0.28,0.27,0.26],emit:0});
+  }
 }
 function update(dt){
   game.time+=dt;
+  updateSmoke(dt);
   if(game.freeCam)updateFreeCam(dt);
   else if(drone.active)updateDrone(dt);
   else updatePlayer(dt);
@@ -1882,7 +1963,7 @@ function update(dt){
     if(r.t<=0){
       respawns.splice(i,1);
       if(game.mode==='sandbox'||game.tickets[r.team]>0)
-        dummies.push(new Dummy(r.team,(R()-0.5)*12,r.team===0?-54:54));
+        dummies.push(new Dummy(r.team,(R()-0.5)*14,r.team===0?-116:116));
     }
   }
   updateBullets(dt);updateNades(dt);updateParticles(dt);updateRagdolls(dt);
@@ -1922,10 +2003,10 @@ function startGame(){
   dummyId=0;kfBox.innerHTML='';
   game.tickets=game.mode==='skirmish'?[game.teamSize*2,game.teamSize*2]:[999,999];
   for(let i=0;i<game.teamSize;i++){
-    dummies.push(new Dummy(0,(R()-0.5)*14,-54-R()*3));
-    dummies.push(new Dummy(1,(R()-0.5)*14,54+R()*3));
+    dummies.push(new Dummy(0,(R()-0.5)*16,-116-R()*4));
+    dummies.push(new Dummy(1,(R()-0.5)*16,116+R()*4));
   }
-  resetPlayer(0,-50,0);
+  resetPlayer(0,-112,0);
   player.kills=0;player.deaths=0;
   yaw=0;pitch=0;game.freeCam=false;game.time=0;cam.shake=0;
   drone.active=false;
