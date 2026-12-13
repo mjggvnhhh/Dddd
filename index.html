@@ -60,6 +60,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0e11;
 #scope::before{left:0;right:0;top:50%;height:1px}
 #scope::after{top:0;bottom:0;left:50%;width:1px}
 
+#droneInfo{left:50%;bottom:8vh;transform:translateX(-50%);font-size:13px;letter-spacing:1px;
+  color:#cfe0ea;background:rgba(8,12,16,.6);padding:6px 14px;display:none;
+  border:1px solid rgba(120,200,140,.4)}
+#tDrone{right:calc(5vw + 108px);bottom:calc(9vh + 202px);width:56px;height:56px}
+#ambient{inset:0;background:radial-gradient(ellipse at center,transparent 60%,rgba(4,7,11,.45) 100%)}
 #hint{left:22px;top:14px;font-size:11.5px;line-height:1.55;color:#93a7b3;background:rgba(8,12,16,.5);padding:8px 12px;max-width:300px}
 #hint b{color:#cfe0ea}
 
@@ -137,8 +142,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0e11;
 </div>
 <div class="hud" id="killfeed"></div>
 <div class="hud" id="hint"></div>
+<div class="hud" id="ambient"></div>
 <div class="hud" id="vignette"></div>
 <div class="hud" id="scope"></div>
+<div class="hud" id="droneInfo"></div>
 
 <!-- ============================ СЕНСОРНОЕ УПРАВЛЕНИЕ ============================ -->
 <div id="touchUI">
@@ -150,6 +157,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0e11;
   <div class="tbtn" id="tRel">R</div>
   <div class="tbtn" id="tNade">G</div>
   <div class="tbtn" id="tWpn">1-3</div>
+  <div class="tbtn" id="tDrone">Дрон</div>
 </div>
 
 <!-- ============================ ГЛАВНОЕ МЕНЮ ============================ -->
@@ -174,7 +182,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0e11;
     <div class="ctrls">
       <b>WASD</b> — движение<br><b>Shift</b> — спринт<br><b>C</b> — присед<br><b>Пробел</b> — прыжок<br>
       <b>Мышь</b> — обзор<br><b>ЛКМ</b> — огонь<br><b>ПКМ</b> — прицел<br><b>R</b> — перезарядка<br>
-      <b>1 / 2 / 3</b> — оружие<br><b>G</b> — граната<br><b>E</b> — вселиться в союзника (песочница)<br>
+      <b>1 / 2 / 3</b> — оружие<br><b>G</b> — граната<br><b>V</b> — дрон-камикадзе (ЛКМ — подрыв)<br><b>E</b> — вселиться в союзника (песочница)<br>
       <b>F</b> — свободная камера (песочница)<br><b>B / N</b> — спавн синих / красных (песочница)<br>
       <b>P / Esc</b> — пауза
     </div>
@@ -363,24 +371,37 @@ if(!gl){document.body.innerHTML='<div style="color:#fff;padding:40px">WebGL не
 
 const VS=`attribute vec3 aPos;attribute vec3 aNormal;attribute vec2 aUV;
 uniform mat4 uProj,uView,uModel;
-varying vec3 vN;varying vec2 vUV;varying float vFog;
+varying vec3 vN;varying vec2 vUV;varying float vFog;varying vec3 vWP;
 void main(){
   vec4 wp=uModel*vec4(aPos,1.0);
   gl_Position=uProj*uView*wp;
   vN=normalize((uModel*vec4(aNormal,0.0)).xyz);
   vUV=aUV;
+  vWP=wp.xyz;
   vec4 vp=uView*wp;
   vFog=length(vp.xyz);
 }`;
 const FS=`precision mediump float;
-varying vec3 vN;varying vec2 vUV;varying float vFog;
+varying vec3 vN;varying vec2 vUV;varying float vFog;varying vec3 vWP;
 uniform sampler2D uTex;uniform vec3 uColor;uniform vec3 uEmit;
 uniform vec3 uLight;uniform vec3 uFogCol;uniform float uFogFar;uniform float uAlpha;
+uniform vec3 uEye;uniform float uSpec;
 void main(){
   vec4 t=texture2D(uTex,vUV);
   vec3 n=normalize(vN);
-  float diff=max(dot(n,-uLight),0.0)*0.72+0.34;
-  vec3 c=t.rgb*uColor*diff+uEmit;
+  // Полусферическое окружение: холодное небо сверху, тёплая земля снизу
+  float hemi=0.5+0.5*n.y;
+  vec3 amb=mix(vec3(0.30,0.28,0.26),vec3(0.42,0.48,0.56),hemi);
+  float diff=max(dot(n,-uLight),0.0);
+  vec3 c=t.rgb*uColor*(amb+vec3(0.88,0.82,0.72)*diff);
+  // Блик Blinn-Phong от солнца
+  if(uSpec>0.01){
+    vec3 vDir=normalize(uEye-vWP);
+    vec3 h=normalize(vDir-uLight);
+    float sp=pow(max(dot(n,h),0.0),42.0)*uSpec;
+    c+=vec3(1.0,0.96,0.86)*sp;
+  }
+  c+=uEmit;
   float f=clamp((vFog-25.0)/(uFogFar-25.0),0.0,1.0);
   gl_FragColor=vec4(mix(c,uFogCol,f*f),t.a*uAlpha);
 }`;
@@ -393,7 +414,7 @@ gl.attachShader(prog,makeShader(gl.FRAGMENT_SHADER,FS));
 gl.linkProgram(prog);
 if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog));
 gl.useProgram(prog);
-const loc={};['uProj','uView','uModel','uTex','uColor','uEmit','uLight','uFogCol','uFogFar','uAlpha']
+const loc={};['uProj','uView','uModel','uTex','uColor','uEmit','uLight','uFogCol','uFogFar','uAlpha','uEye','uSpec']
   .forEach(n=>loc[n]=gl.getUniformLocation(prog,n));
 const aPos=gl.getAttribLocation(prog,'aPos'),aNormal=gl.getAttribLocation(prog,'aNormal'),aUV=gl.getAttribLocation(prog,'aUV');
 gl.enableVertexAttribArray(aPos);gl.enableVertexAttribArray(aNormal);gl.enableVertexAttribArray(aUV);
@@ -406,8 +427,9 @@ gl.enable(gl.BLEND);
 const atlasTex=gl.createTexture();
 gl.bindTexture(gl.TEXTURE_2D,atlasTex);
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeAtlas());
-gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
-gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+gl.generateMipmap(gl.TEXTURE_2D); // сглаживание текстур вдали
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 gl.uniform1i(loc.uTex,0);
@@ -508,7 +530,30 @@ const SFX={
   bounce(){playTone(300,150,0.05,0.2,'sine');},
   die(){playNoise(0.2,0.5,100,350,'lowpass');},
   click(){playTone(900,900,0.03,0.15,'square');},
-  empty(){playTone(500,300,0.05,0.2,'square');}
+  empty(){playTone(500,300,0.05,0.2,'square');},
+  _rot:null, // непрерывный гул винтов дрона
+  rotorStart(){
+    if(!AC||this._rot)return;
+    const o=AC.createOscillator();o.type='sawtooth';o.frequency.value=85;
+    const o2=AC.createOscillator();o2.type='square';o2.frequency.value=171;
+    const g=AC.createGain();
+    g.gain.setValueAtTime(0,AC.currentTime);
+    g.gain.linearRampToValueAtTime(0.045,AC.currentTime+0.4);
+    o.connect(g);o2.connect(g);g.connect(masterGain);
+    o.start();o2.start();
+    this._rot={o,o2,g};
+  },
+  rotorSet(spd){
+    if(!this._rot)return;
+    this._rot.o.frequency.value=70+spd*35;
+    this._rot.o2.frequency.value=150+spd*70;
+  },
+  rotorStop(){
+    if(!this._rot)return;
+    const r=this._rot;this._rot=null;
+    r.g.gain.linearRampToValueAtTime(0,AC.currentTime+0.3);
+    setTimeout(()=>{try{r.o.stop();r.o2.stop();}catch(e){}},350);
+  }
 };
 function volByDist(p){ // затухание громкости по расстоянию до игрока
   const d=vLen(vSub(p,cam.pos));
@@ -688,7 +733,8 @@ const player={
   hp:100,armor:60,alive:true,crouch:false,onGround:true,
   wIdx:0,ammo:WEAPONS.map(w=>({mag:w.mag,res:w.reserve})),
   ads:0,adsT:0,fireCd:0,reloadT:0,nades:3,
-  bob:0,kick:0,stepT:0,kills:0,deaths:0,spread:1.3
+  bob:0,kick:0,stepT:0,kills:0,deaths:0,spread:1.3,
+  roll:0,landT:0,recoilP:0,recoilY:0,recoilHeat:0
 };
 const EYE_STAND=1.62,EYE_CROUCH=1.08,PR=0.36; // высота глаз и радиус игрока
 function eyeH(){return player.crouch?EYE_CROUCH:EYE_STAND;}
@@ -755,7 +801,9 @@ function updatePlayer(dt){
   // Гравитация и прыжок
   p.vel.y-=20*dt;
   if((keys['Space']||touch.jump)&&p.onGround){p.vel.y=6.4;p.onGround=false;SFX.click();}
+  const wasGround=p.onGround,fallV=p.vel.y;
   p.onGround=moveAABB(p.pos,p.vel,dt,PR,eyeH()+0.12);
+  if(!wasGround&&p.onGround&&fallV<-8)p.landT=0.25; // приседание при жёсткой посадке
   // Ограничение арены
   p.pos.x=clamp(p.pos.x,-93,93);p.pos.z=clamp(p.pos.z,-93,93);
   // --- Шаги ---
@@ -787,16 +835,26 @@ function updatePlayer(dt){
     if(a.mag>0&&(w.auto||!firedHeld))fireWeapon();
     else if(a.mag<=0){SFX.empty();startReload();}
   }
-  // Позиция камеры
-  const bobY=Math.sin(p.bob*2)*0.03*(p.adsT>0.5?0.2:1);
-  cam.pos=v3(p.pos.x,p.pos.y+eyeH()+bobY,p.pos.z);
+  // Восстановление отдачи (камера плавно возвращается)
+  p.recoilP=lerp(p.recoilP,0,clamp(dt*6,0,1));
+  p.recoilY=lerp(p.recoilY,0,clamp(dt*6,0,1));
+  p.recoilHeat=Math.max(0,p.recoilHeat-dt*1.1);
+  p.landT=Math.max(0,p.landT-dt);
+  // Покачивание «восьмёркой», крен на стрейфе, приседание при посадке
+  const bobF=(p.adsT>0.5?0.25:1)*Math.min(1,Math.hypot(p.vel.x,p.vel.z)/5);
+  const rtX=Math.cos(yaw),rtZ=Math.sin(yaw);
+  const bobX=Math.cos(p.bob)*0.028*bobF;
+  const bobY=Math.abs(Math.sin(p.bob))*0.05*bobF-Math.sin(p.landT/0.25*Math.PI)*0.14;
+  p.roll=lerp(p.roll,-ix*0.02,clamp(dt*7,0,1));
+  cam.pos=v3(p.pos.x+rtX*bobX,p.pos.y+eyeH()+bobY,p.pos.z+rtZ*bobX);
 }
 
 /* ============================ ОРУЖИЕ И БАЛЛИСТИКА ============================ */
 let firedHeld=false; // чтобы полуавтомат стрелял раз за нажатие
-function camDir(){ // направление взгляда
-  const cp=Math.cos(pitch);
-  return v3(Math.sin(yaw)*cp,Math.sin(pitch),-Math.cos(yaw)*cp);
+function camDir(){ // направление взгляда (с учётом отдачи)
+  const cp=Math.cos(pitch+player.recoilP);
+  return v3(Math.sin(yaw+player.recoilY)*cp,Math.sin(pitch+player.recoilP),
+    -Math.cos(yaw+player.recoilY)*cp);
 }
 function spreadDir(dir,deg){ // отклонение направления на случайный угол
   const r=deg*Math.PI/180*Math.sqrt(R());
@@ -811,8 +869,11 @@ function spreadDir(dir,deg){ // отклонение направления на
 function fireWeapon(){
   const p=player,w=WEAPONS[p.wIdx],a=p.ammo[p.wIdx];
   a.mag--;p.fireCd=60/w.rpm;p.kick=1;
-  pitch+=w.key==='sniper'?0.035:0.011; // подброс ствола
-  yaw+=(R()-0.5)*0.006;
+  // Отдача: камера дёргается вверх рывками, при длинной очереди уводит сильнее
+  const heat=clamp(p.recoilHeat,0,1);
+  p.recoilP+=(w.key==='sniper'?3.2:0.5+heat*0.55)*Math.PI/180;
+  p.recoilY+=(R()-0.5)*(0.3+heat*0.4)*Math.PI/180;
+  p.recoilHeat=Math.min(1.6,p.recoilHeat+0.16);
   const n=w.key==='smg'?1:1;
   const d=camDir();
   const muzzle=vAdd(cam.pos,vAdd(vMul(d,0.5),vMul(vNorm(vCross(d,v3(0,1,0))),0.14)));
@@ -879,10 +940,16 @@ function updateBullets(dt){
         if(t>=0&&t<hitT){hitT=t;hitDummy='player';hitPart=pt.part;}
       }
     }
+    if(drone.active&&b.team!==player.team){
+      const t=raySphere(b.p,dir,drone.pos,0.42);
+      if(t>=0&&t<hitT){hitT=t;hitDummy='drone';hitPart='body';}
+    }
     if(hitT<len){ // попадание
       const hp=vAdd(b.p,vMul(dir,hitT));
       if(hitDummy==='player'){
         damagePlayer(b.dmg*(hitPart==='head'?10:(hitPart==='limb'?0.7:1)),hp,dir);
+      }else if(hitDummy==='drone'){
+        damageDrone(b.dmg,hp);
       }else if(hitDummy){
         const mult=hitPart==='head'?10:(hitPart==='torso'?1:0.7);
         hitDummy.damage(b.dmg*mult,hp,dir,b.owner,b.team,hitPart);
@@ -1204,6 +1271,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='Digit2')switchWeapon(1);
   if(e.code==='Digit3')switchWeapon(2);
   if(e.code==='KeyG')throwNade();
+  if(e.code==='KeyV')launchDrone();
   if(e.code==='KeyP')togglePause();
   if(e.code==='Escape'&&game.state==='pause')togglePause();
   if(game.mode==='sandbox'&&game.state==='play'){
@@ -1255,6 +1323,7 @@ bindBtn('tJump',()=>{touch.jump=true;},()=>{touch.jump=false;});
 bindBtn('tRel',()=>startReload());
 bindBtn('tNade',()=>throwNade());
 bindBtn('tWpn',()=>switchWeapon((player.wIdx+1)%3));
+bindBtn('tDrone',()=>launchDrone());
 const moveZone=document.getElementById('moveZone'),lookZone=document.getElementById('lookZone');
 moveZone.addEventListener('touchstart',e=>{
   e.preventDefault();initAudio();
@@ -1327,6 +1396,7 @@ function damagePlayer(dmg,hitP,dir){
 }
 function killPlayer(dir){
   player.alive=false;player.deaths++;
+  exitDrone(true);
   spawnRagdoll({pos:player.pos,team:player.team},dir||camDir());
   if(game.mode==='skirmish')game.tickets[player.team]=Math.max(0,game.tickets[player.team]-1);
   addKillfeed('Противник','ВЫ',0,player.team);
@@ -1423,6 +1493,14 @@ function updateHUD(){
   el('modeLabel').textContent=(game.mode==='skirmish'?'Командный бой · ':'Песочница · ')+
     'Синие '+bAlive+(game.mode==='skirmish'?'+'+game.tickets[0]:'')+
     ' — Красные '+rAlive+(game.mode==='skirmish'?'+'+game.tickets[1]:'');
+  // Панель дрона
+  const di=el('droneInfo');
+  if(drone.active){
+    di.style.display='block';
+    di.textContent='ДРОН · Батарея '+Math.max(0,Math.round(drone.battery/DRONE_BATTERY*100))+
+      '% · Прочность '+Math.max(0,Math.round(drone.hp))+
+      ' · Высота '+drone.pos.y.toFixed(1)+' м · ЛКМ — детонация';
+  }else di.style.display='none';
   // Динамический прицел
   const gap=6+p.spread*9*(1-p.adsT*0.85)+p.kick*10;
   el('chT').style.transform=`translate(0,${-gap-9}px)`;
@@ -1443,7 +1521,7 @@ function updateHUD(){
 /* ============================ РЕНДЕР ============================ */
 const cube=makeVBO((()=>{const a=[];pushBox(a,0,0,0,1,1,1,12);return a;})());
 const quad=makeVBO((()=>{const a=[];pushQuadY(a,0,0,0,1,1,12);return a;})());
-function drawMesh(mesh,m,r,g,b,er,eg,eb,alpha){
+function drawMesh(mesh,m,r,g,b,er,eg,eb,alpha,spec){
   gl.bindBuffer(gl.ARRAY_BUFFER,mesh.vbo);
   gl.vertexAttribPointer(aPos,3,gl.FLOAT,false,32,0);
   gl.vertexAttribPointer(aNormal,3,gl.FLOAT,false,32,12);
@@ -1452,10 +1530,11 @@ function drawMesh(mesh,m,r,g,b,er,eg,eb,alpha){
   gl.uniform3f(loc.uColor,r,g,b);
   gl.uniform3f(loc.uEmit,er,eg,eb);
   gl.uniform1f(loc.uAlpha,alpha);
+  gl.uniform1f(loc.uSpec,spec||0.12);
   gl.drawArrays(gl.TRIANGLES,0,mesh.n);
 }
 function resize(){
-  const dpr=Math.min(window.devicePixelRatio||1,1.5);
+  const dpr=Math.min(window.devicePixelRatio||1,2);
   const w=Math.floor(window.innerWidth*dpr),h=Math.floor(window.innerHeight*dpr);
   if(canvas.width!==w||canvas.height!==h){
     canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);
@@ -1463,35 +1542,78 @@ function resize(){
 }
 gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
 
-/* --- Отрисовка живого манекена (составное тело) --- */
+/* --- Отрисовка живого манекена (детализированная модель) --- */
 function renderDummy(d){
   const p=d.pos;
   const cyy=Math.cos(d.yaw),syy=Math.sin(d.yaw);
-  const wa=Math.sin(d.walk)*(d.moving?0.55:0.04);
-  const B=d.team===0?[0.45,0.62,0.85]:[0.85,0.45,0.38];
-  const L=d.team===0?[0.38,0.53,0.74]:[0.74,0.38,0.32];
-  const V=d.team===0?[0.25,0.37,0.52]:[0.52,0.25,0.22];
-  const H=d.team===0?[0.18,0.24,0.32]:[0.32,0.2,0.18];
-  const D=(m,c)=>drawMesh(cube,m,c[0],c[1],c[2],0,0,0,1);
-  D(m4Pose(p.x,p.y+1.08,p.z,d.yaw,0,0.44,0.6,0.26),B);            // торс
-  D(m4Pose(p.x,p.y+1.14,p.z,d.yaw,0,0.5,0.4,0.33),V);             // бронежилет
-  D(m4Pose(p.x,p.y+1.5,p.z,d.yaw,0,0.24,0.24,0.24),B);            // голова
-  D(m4Pose(p.x,p.y+1.64,p.z,d.yaw,0,0.3,0.13,0.3),H);             // шлем
-  for(const s of[-1,1]){                                          // ноги с шагом
-    const a=wa*s,lx=s*0.13,ox=lx*cyy,oz=-lx*syy;
-    const fwd=Math.sin(a)*0.42;
-    D(m4Pose(p.x+ox+syy*fwd,p.y+0.85-0.42*Math.cos(a),p.z+oz-cyy*fwd,
-      d.yaw,a,0.15,0.86,0.17),L);
+  const detail=vLen(vSub(p,cam.pos))<48; // упрощённая модель вдали (LOD)
+  const t=game.time;
+  const sway=Math.sin(t*1.7+d.id*2.1)*0.035;      // микро-движение корпуса
+  const lean=d.moving?0.10:0.025;                 // наклон вперёд при беге
+  const ph=d.walk,mvf=d.moving?1:0;
+  // Локальная точка (lx — вправо, lz — вперёд) -> мировая
+  const W=(lx,y,lz)=>({x:p.x+lx*cyy+lz*syy,y:p.y+y,z:p.z+lx*syy-lz*cyy});
+  const Vc=j=>{ // цвет команды с лёгкой вариацией оттенка у каждого бойца
+    const k=1+((d.id*37)%17-8)/17*0.1;
+    return[j[0]*k,j[1]*k,j[2]*k];
+  };
+  const B=Vc(d.team===0?[0.45,0.62,0.85]:[0.85,0.45,0.38]);
+  const L=Vc(d.team===0?[0.38,0.53,0.74]:[0.74,0.38,0.32]);
+  const Ve=Vc(d.team===0?[0.22,0.33,0.47]:[0.47,0.22,0.18]);
+  const Hc=Vc(d.team===0?[0.16,0.21,0.28]:[0.28,0.17,0.15]);
+  const D=(m,c,sp,em)=>drawMesh(cube,m,c[0],c[1],c[2],em||0,0,0,1,sp||0.14);
+  const bx=(lx,y,lz,rx,sx,sy,sz,c,sp,em)=>{const w=W(lx,y,lz);
+    D(m4Pose(w.x,w.y,w.z,d.yaw,rx,sx,sy,sz),c,sp,em);};
+  // ---- Ноги: бедро+голень с сгибанием колена, ботинки ----
+  for(const s of[-1,1]){
+    const phL=ph+(s<0?Math.PI:0);
+    const thighA=Math.sin(phL)*0.55*mvf+0.02;
+    const shinA=thighA-Math.max(0,Math.sin(phL+1.1))*0.85*mvf-0.06;
+    const hip=W(s*0.13,0.92,0);
+    const knee={x:hip.x+syy*Math.sin(thighA)*0.45,
+      y:hip.y-Math.cos(thighA)*0.45,
+      z:hip.z-cyy*Math.sin(thighA)*0.45};
+    const foot={x:knee.x+syy*Math.sin(shinA)*0.42,
+      y:knee.y-Math.cos(shinA)*0.42,
+      z:knee.z-cyy*Math.sin(shinA)*0.42};
+    D(m4Bone(hip.x,hip.y,hip.z,knee.x,knee.y,knee.z,0.15,0.16),L);
+    D(m4Bone(knee.x,knee.y,knee.z,foot.x,foot.y,foot.z,0.12,0.13),L);
+    D(m4Pose(foot.x+syy*0.06,foot.y-0.03,foot.z-cyy*0.06,d.yaw,0,0.13,0.09,0.28),
+      [0.12,0.12,0.13],0.25);
   }
-  const fx=syy,fz=-cyy;                                           // оружие в руках
-  const gx=p.x+fx*0.5,gy=p.y+1.26,gz=p.z+fz*0.5;
-  D(m4Pose(gx,gy,gz,d.yaw,0,0.06,0.12,0.66),[0.22,0.24,0.27]);
-  const rx=v3(cyy,0,syy);
-  for(const s of[-1,1]){                                          // руки к оружию
-    const lx=s*0.3;
-    D(m4Bone(p.x+lx*cyy,p.y+1.32,p.z-lx*syy,
-      gx+rx.x*0.07*s,gy,gz+rx.z*0.07*s,0.11,0.1),L);
+  // ---- Корпус: живот, грудь, бронежилет ----
+  bx(0,1.00,0,lean,0.34,0.24,0.22,B);
+  bx(0,1.24,0.01,lean,0.40,0.30,0.25,B);
+  bx(0,1.22,0,lean,0.46,0.36,0.33,Ve,0.2);
+  if(detail){
+    bx(0,1.30,0.14,lean,0.32,0.10,0.06,Ve);           // подсумки
+    bx(-0.1,1.30,0.14,lean,0.08,0.09,0.05,Ve);
+    bx(0.1,1.30,0.14,lean,0.08,0.09,0.05,Ve);
+    bx(0,1.20,-0.17,lean,0.30,0.36,0.13,Vc,0.15);     // рюкзак
   }
+  bx(0,1.40,0,lean,0.44,0.12,0.20,B);                 // плечевой пояс
+  bx(0,1.47,0,0,0.11,0.09,0.11,L);                    // шея
+  // ---- Голова, визор, шлем ----
+  bx(0,1.58,0.01,sway,0.23,0.25,0.23,B);
+  if(detail){
+    bx(0,1.59,0.115,sway,0.16,0.07,0.06,[0.07,0.09,0.11],0.8);   // визор
+    bx(0,1.70,0,0,0.30,0.12,0.30,Hc,0.35);                        // шлем
+    bx(0,1.655,0.10,0,0.26,0.03,0.10,Hc,0.35);                    // козырёк
+  }else bx(0,1.68,0,0,0.29,0.12,0.29,Hc,0.35);
+  // ---- Оружие и руки: плечо -> локоть -> кисть ----
+  const grip=W(0.06,1.20,0.30),fore=W(-0.05,1.24,0.50);
+  for(const s of[-1,1]){
+    const sh=W(s*0.27,1.38,0),el=W(s*0.30,1.22,0.10);
+    const hand=s>0?grip:fore;
+    D(m4Bone(sh.x,sh.y,sh.z,el.x,el.y,el.z,0.11,0.11),L);
+    D(m4Bone(el.x,el.y,el.z,hand.x,hand.y,hand.z,0.10,0.10),L);
+    if(detail)D(m4Pose(hand.x,hand.y,hand.z,d.yaw,0,0.09,0.09,0.09),
+      [0.10,0.10,0.11],0.3);
+  }
+  bx(0.02,1.24,0.42,0.04,0.055,0.10,0.52,[0.13,0.14,0.16],0.5);  // ствольная коробка
+  bx(0.02,1.13,0.38,0,0.04,0.14,0.06,[0.13,0.14,0.16],0.5);      // магазин
+  bx(0.02,1.30,0.62,0,0.03,0.03,0.24,[0.10,0.11,0.12],0.5);      // ствол
+  if(detail)bx(0.02,1.24,0.18,0,0.05,0.09,0.16,[0.15,0.13,0.11],0.3); // приклад
 }
 /* --- Отрисовка рэгдолла из «костей»-отрезков --- */
 function renderRagdoll(rd){
@@ -1531,7 +1653,7 @@ function renderViewmodel(){
   }[w.key];
   for(const b of G)
     drawMesh(cube,m4Pose(bx+b[0],by+b[1],bz+b[2],0,rx,b[3],b[4],b[5]),
-      b[6],b[7],b[8],0,0,0,1);
+      b[6],b[7],b[8],0,0,0,1,0.55);
   if(player.kick>0.55) // вспышка на дуле
     drawMesh(cube,m4Pose(bx,by+0.02,bz-(w.key==='sniper'?0.72:0.5),0,0,0.13,0.1,0.13),
       1,0.85,0.4,2,1.6,0.4,1);
@@ -1548,12 +1670,17 @@ function render(){
   const shx=(R()-0.5)*cam.shake*0.06,shy=(R()-0.5)*cam.shake*0.06;
   const d=camDir();
   const eye=v3(cam.pos.x+shx,cam.pos.y+shy,cam.pos.z);
-  gl.uniformMatrix4fv(loc.uView,false,m4LookAt(eye,vAdd(eye,d),v3(0,1,0)));
+  gl.uniform3f(loc.uEye,eye.x,eye.y,eye.z);
+  // Крен камеры при стрейфе
+  const rtC=vNorm(vCross(d,v3(0,1,0)));
+  const rollUp=vAdd(vMul(v3(0,1,0),Math.cos(player.roll)),vMul(rtC,Math.sin(player.roll)));
+  gl.uniformMatrix4fv(loc.uView,false,m4LookAt(eye,vAdd(eye,d),rollUp));
   // Статичный мир одним буфером
-  drawMesh(world.static,m4Ident(),1,1,1,0,0,0,1);
+  drawMesh(world.static,m4Ident(),1,1,1,0,0,0,1,0.2);
   // Бойцы, рэгдоллы, пули-трассеры, частицы, гранаты
   for(const dm of dummies)if(dm.alive)renderDummy(dm);
   for(const rd of ragdolls)renderRagdoll(rd);
+  if(drone.active)renderDrone();
   for(const b of bullets){
     const dir=vNorm(b.v),tip=vAdd(b.p,vMul(dir,2.2));
     drawMesh(cube,m4Bone(b.p.x,b.p.y,b.p.z,tip.x,tip.y,tip.z,0.025,0.025),
@@ -1572,11 +1699,137 @@ function render(){
   for(const dm of dummies)if(dm.alive)drawShadow(dm.pos.x,0,dm.pos.z,0.85);
   for(const rd of ragdolls)drawShadow(rd.pts.hips.p.x,0,rd.pts.hips.p.z,1);
   // Оружие от первого лица — с очисткой глубины поверх сцены
-  if(player.alive&&!game.freeCam&&game.state!=='menu'){
+  if(player.alive&&!game.freeCam&&!drone.active&&game.state!=='menu'){
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(loc.uView,false,m4Ident());
     renderViewmodel();
   }
+}
+
+/* ============================ ДРОН-КАМЕРА (FPV) ============================ */
+const DRONE_BATTERY=45;
+const drone={active:false,pos:v3(0,2,0),vel:v3(0,0,0),yaw:0,pitch:0,
+  hp:40,battery:DRONE_BATTERY,spin:0,gunCd:0,thr:0};
+function launchDrone(){
+  if(drone.active){exitDrone(false);return;}
+  if(!player.alive||game.state!=='play')return;
+  drone.active=true;
+  drone.pos=v3(player.pos.x,player.pos.y+1.6,player.pos.z);
+  drone.vel=v3(0,1.2,0);
+  drone.yaw=yaw;drone.pitch=0;drone.hp=40;drone.battery=DRONE_BATTERY;
+  SFX.rotorStart();
+  addHintText('Дрон-камикадзе: мышь — тангаж/рыскание, W/S — тяга, A/D — сдвиг, Space/C — высота, Shift — форсаж, ЛКМ — детонация заряда, V — посадка');
+}
+function exitDrone(exploded){
+  if(!drone.active)return;
+  drone.active=false;
+  SFX.rotorStop();
+  if(!exploded)addHintText('Дрон посажен');
+  if(!touchActive())canvas.requestPointerLock();
+}
+function damageDrone(dmg,at){
+  if(!drone.active)return;
+  drone.hp-=dmg;
+  for(let k=0;k<4;k++)particles.push({p:v3(at.x,at.y,at.z),
+    v:v3((R()-0.5)*4,R()*3,(R()-0.5)*4),life:0.3,max:0.3,sz:0.06,
+    col:[1,0.8,0.3],emit:1});
+  if(drone.hp<=0)explodeDrone();
+}
+function explodeDrone(){
+  if(!drone.active)return;
+  const p=drone.pos;
+  exitDrone(true); // сначала гасим управление, чтобы кадр взрыва шёл уже без FPV
+  explode(p,player.team); // усиленный взрыв заряда (урон по площади с проверкой линии видимости)
+  addHintText('Цель поражена дроном-камикадзе!');
+}
+function updateDrone(dt){
+  if(!drone.active)return;
+  drone.yaw=yaw;drone.pitch=pitch; // мышь задаёт тангаж/рыскание
+  const cp=Math.cos(drone.pitch),sp=Math.sin(drone.pitch);
+  const f=v3(Math.sin(yaw)*cp,sp,-Math.cos(yaw)*cp);
+  const r=v3(Math.cos(yaw),0,Math.sin(yaw));
+  let th=0,st=0,ay=0;
+  if(keys['KeyW'])th+=1;if(keys['KeyS'])th-=1;
+  if(keys['KeyD'])st+=1;if(keys['KeyA'])st-=1;
+  if(keys['Space'])ay+=1;if(keys['KeyC'])ay-=1;
+  const boost=keys['ShiftLeft']||keys['ShiftRight'];
+  const acc=boost?26:14;
+  drone.vel.x+=(f.x*th+r.x*st)*acc*dt;
+  drone.vel.y+=sp*th*acc*dt*0.6+ay*10*dt;
+  drone.vel.z+=(f.z*th+r.z*st)*acc*dt;
+  const drag=Math.exp(-2.4*dt);
+  drone.vel.x*=drag;drone.vel.y*=drag;drone.vel.z*=drag;
+  const maxV=boost?24:14,sp2=vLen(drone.vel);
+  if(sp2>maxV)drone.vel=vMul(drone.vel,maxV/sp2);
+  drone.thr=lerp(drone.thr,Math.abs(th)+Math.abs(ay)*0.4,dt*5);
+  const prevV=sp2;
+  drone.pos=vAdd(drone.pos,vMul(drone.vel,dt));
+  // Столкновения сферы дрона с укрытиями
+  for(const c of world.colliders){
+    const nx=clamp(drone.pos.x,c.x,c.x+c.sx),ny=clamp(drone.pos.y,c.y,c.y+c.sy),
+          nz=clamp(drone.pos.z,c.z,c.z+c.sz);
+    const dx=drone.pos.x-nx,dy=drone.pos.y-ny,dz=drone.pos.z-nz;
+    const dl=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    if(dl<0.42){
+      const inv=dl||0.001;
+      drone.pos.x=nx+dx/inv*0.42;drone.pos.y=ny+dy/inv*0.42;drone.pos.z=nz+dz/inv*0.42;
+      if(prevV>9)damageDrone(8,drone.pos);
+      drone.vel=vMul(drone.vel,-0.3);
+    }
+  }
+  if(drone.pos.y<0.35){
+    drone.pos.y=0.35;
+    if(prevV>9)damageDrone(8,drone.pos);
+    drone.vel.y*=-0.3;drone.vel.x*=0.8;drone.vel.z*=0.8;
+  }
+  if(drone.pos.y>45){drone.pos.y=45;drone.vel.y=Math.min(0,drone.vel.y);}
+  drone.pos.x=clamp(drone.pos.x,-93,93);drone.pos.z=clamp(drone.pos.z,-93,93);
+  drone.spin+=dt*(30+drone.thr*40);
+  // Батарея: форсаж расходует вдвое быстрее
+  drone.battery-=dt*(boost?2:1);
+  if(drone.battery<=0){
+    exitDrone(false);
+    addHintText('Батарея дрона разряжена');
+    return;
+  }
+  // Детонация заряда (ЛКМ / кнопка огня на тач-экране)
+  if(mouse.left||touch.fire){
+    addHintText('Заряд подорван!');
+    explodeDrone();
+  }
+  // FPV-камера чуть выше корпуса
+  cam.pos=v3(drone.pos.x,drone.pos.y+0.14,drone.pos.z);
+  SFX.rotorSet(drone.thr+vLen(drone.vel)/24);
+}
+/* --- Модель квадрокоптера --- */
+function renderDrone(){
+  const d=drone,cB=[0.16,0.17,0.19],cA=[0.35,0.36,0.38];
+  const cyy=Math.cos(d.yaw),syy=Math.sin(d.yaw);
+  const DM=(m,c,sp,em)=>drawMesh(cube,m,c[0],c[1],c[2],em||0,0,0,1,sp||0.5);
+  const P=(x,y,z,ry,rx,sx,sy,sz)=>m4Pose(d.pos.x+x,d.pos.y+y,d.pos.z+z,ry,rx,sx,sy,sz);
+  const tilt=-d.pitch*0.3;
+  DM(P(0,-0.10,0,d.yaw,tilt,0.30,0.11,0.46),cB);              // корпус
+  DM(P(0,-0.02,0,d.yaw,tilt,0.24,0.05,0.30),cA);              // верхняя плита
+  // Заряд камикадзе: ярко-красная боевая часть с детонатором под носом
+  DM(P(0,-0.17,0.08,d.yaw,tilt,0.14,0.09,0.20),[0.55,0.08,0.06]);       // корпус заряда
+  DM(P(0,-0.17,0.20,d.yaw,tilt,0.10,0.10,0.04),[0.9,0.75,0.2],0.8,1.2); // мигающий детонатор
+  DM(P(0,-0.10,0.28,d.yaw,tilt,0.13,0.12,0.10),[0.10,0.11,0.12],0.7); // подвес камеры
+  DM(P(0,-0.10,0.345,d.yaw,tilt,0.08,0.08,0.02),[0.03,0.05,0.08],0.9); // объектив
+  for(const s of[[-1,-1],[1,-1],[-1,1],[1,1]]){
+    const ax=s[0]*0.30,az=s[1]*0.30;
+    DM(m4Bone(d.pos.x,d.pos.y-0.08,d.pos.z,
+      d.pos.x+Math.cos(d.yaw)*ax+syy*az,d.pos.y-0.06,
+      d.pos.z+Math.sin(d.yaw)*ax-cyy*az),cA);                   // луч
+    // Вращающиеся винты (два перекрестных, полупрозрачные)
+    const rp={x:d.pos.x+Math.cos(d.yaw)*ax+syy*az,y:d.pos.y-0.01,
+      z:d.pos.z+Math.sin(d.yaw)*ax-cyy*az};
+    DM(m4Pose(rp.x,rp.y,rp.z,d.spin,0,0.5,0.012,0.05),[0.08,0.08,0.09],0.3);
+    DM(m4Pose(rp.x,rp.y,rp.z,d.spin+Math.PI/2,0,0.5,0.012,0.05),[0.08,0.08,0.09],0.3);
+  }
+  DM(P(0.12,-0.13,0.20,d.yaw,tilt,0.04,0.03,0.03),[0.2,1,0.3],0.2,1.5); // LED передние
+  DM(P(-0.12,-0.13,0.20,d.yaw,tilt,0.04,0.03,0.03),[0.2,1,0.3],0.2,1.5);
+  DM(P(0.12,-0.13,-0.20,d.yaw,tilt,0.04,0.03,0.03),[1,0.2,0.15],0.2,1.5);
+  DM(P(-0.12,-0.13,-0.20,d.yaw,tilt,0.04,0.03,0.03),[1,0.2,0.15],0.2,1.5);
 }
 
 /* ============================ ОБНОВЛЕНИЕ МИРА ============================ */
@@ -1615,6 +1868,7 @@ function updateFreeCam(dt){
 function update(dt){
   game.time+=dt;
   if(game.freeCam)updateFreeCam(dt);
+  else if(drone.active)updateDrone(dt);
   else updatePlayer(dt);
   for(const d of dummies)d.update(dt);
   for(let i=dummies.length-1;i>=0;i--){
@@ -1674,6 +1928,8 @@ function startGame(){
   resetPlayer(0,-50,0);
   player.kills=0;player.deaths=0;
   yaw=0;pitch=0;game.freeCam=false;game.time=0;cam.shake=0;
+  drone.active=false;
+  if(SFX._rot)SFX.rotorStop();
   for(const id of['menu','pauseScreen','deathScreen','endScreen'])el(id).style.display='none';
   el('vignette').style.opacity=0;
   game.state='play';
